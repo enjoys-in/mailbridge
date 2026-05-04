@@ -236,6 +236,8 @@ On Slack, use `!` prefix since `/` is reserved for Slack's built-in slash comman
 | `/setup` | Quick setup via INI template (provider, sender, credentials) |
 | `/send` | Send an email (4 input formats) |
 | `/compose` | Interactive step-by-step email wizard (resumable) |
+| `/draft` | View your active draft (resume by replying) |
+| `/cancel` | Discard active compose draft |
 | `/config` | Set/view/reset user defaults and provider settings |
 | `/template` | Save, list, show, or delete email templates |
 | `/stats` | View email statistics (yours + global, today + all time) |

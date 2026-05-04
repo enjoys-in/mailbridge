@@ -18,7 +18,14 @@ export class ComposeHandler implements ICommandHandler {
 
   async handle(ctx: UserContext): Promise<CommandResult> {
     const userCfg = await this.configStore.get(ctx);
-    if (!userCfg.from) {
+    const provCfg = await this.providerStore.get(ctx.platform, ctx.userId);
+    const from = userCfg.from || provCfg?.defaultFrom;
+
+    if (!from) {
+      const provider = provCfg?.provider || 'unosend';
+      if (provider === 'custom') {
+        return { success: false, message: '❌ No sender address. Set `DefaultFrom` in your SMTP config via /setup, or use /config from=you@domain.com' };
+      }
       return {
         success: false,
         message: '❌ Set your sender address first:\n/config from=you@domain.com\n\nThen try /compose again.',
@@ -245,7 +252,11 @@ export class ComposeHandler implements ICommandHandler {
 
     if (!from) {
       await this.conversation.clearSession(ctx);
-      return { success: false, message: '❌ No sender address. Use /config from=you@domain.com or /setup.' };
+      const provider = provCfg?.provider || 'unosend';
+      if (provider === 'custom') {
+        return { success: false, message: '❌ No sender address. Set `DefaultFrom` in your SMTP config via /setup, or use /config from=you@domain.com' };
+      }
+      return { success: false, message: '❌ No sender address. Use /config from=you@domain.com or /setup to set your sender.' };
     }
 
     const body = session.bodyLines.join('\n');

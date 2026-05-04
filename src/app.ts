@@ -35,6 +35,8 @@ import { StatsHandler } from '@/commands/handlers/stats.handler';
 import { ComposeHandler } from '@/commands/handlers/compose.handler';
 import { StartHandler } from '@/commands/handlers/start.handler';
 import { SetupHandler } from '@/commands/handlers/setup.handler';
+import { DraftHandler } from '@/commands/handlers/draft.handler';
+import { CancelHandler } from '@/commands/handlers/cancel.handler';
 
 import { type BotAdapter, TelegramAdapter, SlackAdapter, DiscordAdapter } from '@/adapters';
 
@@ -111,7 +113,9 @@ export class Application {
       .register(new TemplateHandler(templateStore))
       .register(new StatsHandler(analytics))
       .register(new SetupHandler(configStore, providerStore, subscription))
-      .register(composeHandler);
+      .register(composeHandler)
+      .register(new DraftHandler(conversationManager))
+      .register(new CancelHandler(conversationManager));
 
     // --- Adapters ---
     await this.startAdapters(conversationManager, composeHandler);
@@ -202,12 +206,20 @@ export class Application {
       if (blocked) return blocked;
 
       const trimmed = text.trim();
+      const lower = trimmed.toLowerCase();
       const isCommand = trimmed.startsWith('/') || trimmed.startsWith('!');
 
-      // Active compose session — commands break out, plain text continues session
+      // Active compose session
       const session = await conversation.getSession(ctx);
-      if (session && !isCommand) {
-        return composeHandler.continueSession(ctx, session, text);
+      if (session) {
+        // /cancel always goes to compose handler to clear session
+        if (lower === '/cancel' || lower === '!cancel') {
+          return composeHandler.continueSession(ctx, session, text);
+        }
+        // Plain text continues the session
+        if (!isCommand) {
+          return composeHandler.continueSession(ctx, session, text);
+        }
       }
 
       // Commands go to the router (even mid-session: /cancel, /help, etc.)

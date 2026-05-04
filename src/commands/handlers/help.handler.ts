@@ -20,6 +20,8 @@ export class HelpHandler implements ICommandHandler {
       `*Shorthand:* ${p}send t/email s/Subject b/Body c/cc@addr bc/bcc@addr`,
       `*Template:* ${p}send to=email template=name`,
       `*Interactive:* ${p}compose — guided step-by-step`,
+      `${p}draft — View your active draft`,
+      `${p}cancel — Discard active draft`,
       '',
       '_Supports `Name <email>` format for from/to/cc/bcc._',
       '',

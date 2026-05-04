@@ -19,6 +19,8 @@ export class StartHandler implements ICommandHandler {
       '*All Commands:*',
       '/send — Send email (4 input formats)',
       '/compose — Step-by-step email wizard',
+      '/draft — View active draft',
+      '/cancel — Discard active draft',
       '/setup — Quick setup (provider + sender)',
       '/config — Set defaults & provider settings',
       '/template — Save & reuse templates',

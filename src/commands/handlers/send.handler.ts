@@ -41,7 +41,11 @@ export class SendHandler implements ICommandHandler {
     const body = parsed.body || '';
 
     if (!from) {
-      return { success: false, message: '❌ No sender address. Use /config from=you@domain.com or /setup.' };
+      const provider = provCfg?.provider || 'unosend';
+      if (provider === 'custom') {
+        return { success: false, message: '❌ No sender address. Set `DefaultFrom` in your SMTP config via /setup, or use /config from=you@domain.com' };
+      }
+      return { success: false, message: '❌ No sender address. Use /config from=you@domain.com or /setup to set your sender.' };
     }
 
     const finalArgs: Record<string, string> = { to: parsed.to, from, subject, body };
