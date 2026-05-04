@@ -1,6 +1,6 @@
 import { Queue, Worker, type Job } from 'bullmq';
 import type Redis from 'ioredis';
-import type { IJobQueue, IJobWorker, JobOptions, JobData, JobProcessor, JobEventHandler } from './types';
+import type { IJobQueue, IJobWorker, JobOptions, JobProcessor, JobEventHandler } from './types';
 
 export interface BullMQOptions {
   connection: Redis;

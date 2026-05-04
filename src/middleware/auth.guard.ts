@@ -7,7 +7,7 @@ export class AuthGuard implements IMiddleware {
     private readonly logger: winston.Logger,
   ) {}
 
-  async execute(ctx: UserContext): Promise<CommandResult | null> {
+  execute(ctx: UserContext): CommandResult | null {
     if (this.whitelist.length === 0) return null;
 
     const allowed =

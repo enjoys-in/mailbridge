@@ -22,7 +22,8 @@ export class TelegramAdapter extends BaseBotAdapter {
     });
 
     // Drop pending updates to avoid 409 conflict with stale sessions
-    try { await (this.bot as any).deleteWebHook({ drop_pending_updates: true }); } catch (_) {}
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any -- no types for deleteWebHook options
+    try { await (this.bot as any).deleteWebHook({ drop_pending_updates: true }); } catch (_e) { /* ignore */ }
 
     await this.bot.setMyCommands([
       { command: 'start', description: 'Welcome & quick start guide' },
@@ -75,7 +76,7 @@ export class TelegramAdapter extends BaseBotAdapter {
 
   async stop(): Promise<void> {
     if (this.bot) {
-      this.bot.stopPolling();
+      await this.bot.stopPolling();
       this.bot = null;
       this.logger.info('Telegram adapter stopped');
     }

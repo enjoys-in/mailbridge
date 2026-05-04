@@ -173,7 +173,7 @@ export class RocksDBStore implements IKeyValueStore {
     return remaining > 0 ? remaining : -2;
   }
 
-  async expire(key: string, seconds: number): Promise<void> {
+  expire(key: string, seconds: number): void {
     this.clearTtl(key);
     this.scheduleTtl(key, seconds);
   }
@@ -181,7 +181,7 @@ export class RocksDBStore implements IKeyValueStore {
   // ── Pipeline ──
 
   pipeline(): IPipelineChain {
-    const ops: Array<() => Promise<unknown>> = [];
+    const ops: Array<() => Promise<unknown> | unknown> = [];
     const chain: IPipelineChain = {
       hincrby: (k, f, i) => { ops.push(() => this.hincrby(k, f, i)); return chain; },
       zremrangebyscore: (k, min, max) => { ops.push(() => this.zremrangebyscore(k, min, max)); return chain; },
@@ -214,11 +214,11 @@ export class RocksDBStore implements IKeyValueStore {
   // ── Private helpers ──
 
   private scheduleTtl(key: string, seconds: number): void {
-    const timer = setTimeout(async () => {
+    const timer = setTimeout(() => {
       this.ttls.delete(key);
       this.expiresAt.delete(key);
       if (this.closed) return;
-      try { await this.del(key); } catch { /* swallow */ }
+      void this.del(key).catch(() => { /* swallow */ });
     }, seconds * 1000);
     timer.unref();
     this.ttls.set(key, timer);

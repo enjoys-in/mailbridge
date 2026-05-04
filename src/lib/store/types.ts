@@ -37,7 +37,7 @@ export interface IKeyValueStore {
   keys(pattern: string): Promise<string[]>;
   scan(cursor: string, pattern: string, count: number): Promise<IScanResult>;
   ttl(key: string): Promise<number>;
-  expire(key: string, seconds: number): Promise<void>;
+  expire(key: string, seconds: number): Promise<void> | void;
 
   // Pipeline (batch ops)
   pipeline(): IPipelineChain;

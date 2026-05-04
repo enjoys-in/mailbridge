@@ -3,7 +3,7 @@ import type { ICommandHandler, UserContext, CommandResult } from '@/types';
 export class StartHandler implements ICommandHandler {
   readonly command = 'start';
 
-  async handle(ctx: UserContext): Promise<CommandResult> {
+  handle(ctx: UserContext): CommandResult {
     const name = ctx.username ? `, ${ctx.username}` : '';
     const message = [
       `📨 *Welcome to Unosend${name}!*`,

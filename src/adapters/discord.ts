@@ -26,7 +26,7 @@ export class DiscordAdapter extends BaseBotAdapter {
       ],
     });
 
-    this.client.on(Events.MessageCreate, async (message) => {
+    this.client.on(Events.MessageCreate, (message) => void (async () => {
       if (message.author.bot || !this.handler) return;
 
       const ctx: UserContext = {
@@ -42,7 +42,7 @@ export class DiscordAdapter extends BaseBotAdapter {
         this.logger.error('Discord handler error', { error: err, userId: ctx.userId });
         await message.reply('❌ An error occurred.');
       }
-    });
+    })());
 
     this.client.on(Events.ClientReady, () => {
       this.client?.user?.setActivity('/help for commands', { type: 0 });

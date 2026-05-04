@@ -7,9 +7,8 @@ app.start().catch((err) => {
   process.exit(1);
 });
 
-const shutdown = async () => {
-  await app.stop();
-  process.exit(0);
+const shutdown = () => {
+  void app.stop().then(() => process.exit(0));
 };
 
 process.on('SIGINT', shutdown);

@@ -73,11 +73,11 @@ export interface AnalyticsSnapshot {
 
 export interface ICommandHandler {
   readonly command: string;
-  handle(ctx: UserContext, args: Record<string, string>): Promise<CommandResult>;
+  handle(ctx: UserContext, args: Record<string, string>): Promise<CommandResult> | CommandResult;
 }
 
 export interface IMiddleware {
-  execute(ctx: UserContext): Promise<CommandResult | null>;
+  execute(ctx: UserContext): Promise<CommandResult | null> | CommandResult | null;
 }
 
 export interface IEmailProvider {

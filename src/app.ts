@@ -5,7 +5,7 @@ import type { UserContext, CommandResult, EmailJob, IEmailProvider } from '@/typ
 
 import { type IKeyValueStore, createStore } from '@/lib/store';
 import { RedisStore } from '@/lib/store/redis-store';
-import { type IJobQueue, type IJobWorker, createJobQueue, createJobWorker } from '@/lib/queue';
+import { createJobQueue, createJobWorker } from '@/lib/queue';
 
 import { EmailService } from '@/services/email';
 import { SmtpEmailService } from '@/services/smtp';

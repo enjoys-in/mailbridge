@@ -32,7 +32,7 @@ export class SQLiteJobQueue<T> implements IJobQueue<T> {
     this.db.exec(CREATE_INDEX);
   }
 
-  async enqueue(name: string, data: T, options?: JobOptions): Promise<string> {
+  enqueue(name: string, data: T, options?: JobOptions): string {
     const id = options?.jobId || randomUUID();
     const stmt = this.db.prepare(`
       INSERT INTO jobs (id, name, data, max_attempts, backoff_type, backoff_delay, next_run_at, created_at)
@@ -51,7 +51,7 @@ export class SQLiteJobQueue<T> implements IJobQueue<T> {
   /** Expose DB for the worker to poll from */
   getDb(): Database.Database { return this.db; }
 
-  async close(): Promise<void> {
+  close(): void {
     this.db.close();
   }
 }
@@ -76,7 +76,7 @@ export class SQLiteJobWorker<T> implements IJobWorker<T> {
     this.events = { ...this.events, ...events };
   }
 
-  async close(): Promise<void> {
+  close(): void {
     this.running = false;
     if (this.timer) { clearInterval(this.timer); this.timer = null; }
     if (typeof this.dbOrPath === 'string') this.db.close();
@@ -110,7 +110,7 @@ export class SQLiteJobWorker<T> implements IJobWorker<T> {
 
     for (const row of rows) {
       const result = claimStmt.run(row.id);
-      if (result.changes > 0) this.processRow(row);
+      if (result.changes > 0) void this.processRow(row);
     }
   }
 

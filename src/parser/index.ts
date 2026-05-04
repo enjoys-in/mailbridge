@@ -113,5 +113,6 @@ export function parseCommand(input: string): ParsedCommand | null {
 }
 
 export function sanitizeInput(input: string): string {
+  // eslint-disable-next-line no-control-regex -- intentionally stripping control characters
   return input.replace(/[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]/g, '');
 }

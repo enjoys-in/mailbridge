@@ -21,11 +21,11 @@ export type JobEventHandler = {
 };
 
 export interface IJobQueue<T = unknown> {
-  enqueue(name: string, data: T, options?: JobOptions): Promise<string>;
-  close(): Promise<void>;
+  enqueue(name: string, data: T, options?: JobOptions): Promise<string> | string;
+  close(): Promise<void> | void;
 }
 
-export interface IJobWorker<T = unknown> {
+export interface IJobWorker<_T = unknown> {
   on(events: JobEventHandler): void;
-  close(): Promise<void>;
+  close(): Promise<void> | void;
 }

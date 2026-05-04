@@ -17,7 +17,7 @@ export class DraftReminderService {
   ) {}
 
   start(): void {
-    this.timer = setInterval(() => this.check(), CHECK_INTERVAL_MS);
+    this.timer = setInterval(() => void this.check(), CHECK_INTERVAL_MS);
     this.logger.info('Draft reminder service started', { intervalMs: CHECK_INTERVAL_MS });
   }
 

@@ -3,7 +3,7 @@ import type { ICommandHandler, UserContext, CommandResult } from '@/types';
 export class HelpHandler implements ICommandHandler {
   readonly command = 'help';
 
-  async handle(ctx: UserContext): Promise<CommandResult> {
+  handle(ctx: UserContext): CommandResult {
     const p = ctx.platform === 'slack' ? '!' : '/';
     const message = [
       '� *Unosend — Commands*',
@@ -14,8 +14,8 @@ export class HelpHandler implements ICommandHandler {
       `*Key-Value:* \`${p}send to=email subject="..." body="..."\``,
       `*Positional:*`,
       `\`${p}send email@example.com\``,
-      '\`Subject line\`',
-      '\`Body content...\`',
+      '`Subject line`',
+      '`Body content...`',
       `*Shorthand:* \`${p}send t/email s/Subject b/Body\``,
       `*Template:* \`${p}send to=email template=name\``,
       `*Interactive:* \`${p}compose\` — guided step-by-step`,
