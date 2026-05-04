@@ -23,7 +23,7 @@ services:
       - .env
     environment:
       - REDIS_URL=redis://redis:6379
-      - WORKER_ENABLED=false  # Run worker in the same process
+      - WORKER_ENABLED=false
     volumes:
       - rocksdb_data:/app/data
     restart: unless-stopped

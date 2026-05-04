@@ -208,25 +208,26 @@ export class Application {
 
   private async startAdapters(conversation: ConversationManager, composeHandler: ComposeHandler): Promise<void> {
     const handler = async (ctx: UserContext, text: string): Promise<CommandResult> => {
-      const blocked = await this.pipeline.run(ctx);
-      if (blocked) return blocked;
-
       const trimmed = text.trim();
       const lower = trimmed.toLowerCase();
       const isCommand = trimmed.startsWith('/') || trimmed.startsWith('!');
 
-      // Active compose session
+      // Active compose session — skip rate limiting for session continuations
       const session = await conversation.getSession(ctx);
       if (session) {
         // /cancel always goes to compose handler to clear session
         if (lower === '/cancel' || lower === '!cancel') {
           return composeHandler.continueSession(ctx, session, text);
         }
-        // Plain text continues the session
+        // Plain text continues the session (no rate limit)
         if (!isCommand) {
           return composeHandler.continueSession(ctx, session, text);
         }
       }
+
+      // Rate limit + auth only for commands and non-session messages
+      const blocked = await this.pipeline.run(ctx);
+      if (blocked) return blocked;
 
       // Commands go to the router (even mid-session: /cancel, /help, etc.)
       if (isCommand) {
