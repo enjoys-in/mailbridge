@@ -48,7 +48,7 @@ export class ConfigHandler implements ICommandHandler {
 
   private async showProvider(ctx: UserContext): Promise<CommandResult> {
     const cfg = await this.providerStore.get(ctx.platform, ctx.userId);
-    if (!cfg) return { success: true, message: '📋 No provider configured. Using default `unosend`.\nSee /config providers for options.' };
+    if (!cfg) return { success: true, message: '📋 No provider configured. Using default `unosend`.\nSee `/config providers` for options.' };
 
     const lines = [`*Provider:* \`${cfg.provider}\``];
     if (cfg.apiKey) lines.push(`• API Key: \`${cfg.apiKey.slice(0, 6)}...\``);
@@ -72,7 +72,7 @@ export class ConfigHandler implements ICommandHandler {
 
     return {
       success: true,
-      message: `📋 *Available Providers:*\n\n${lines.join('\n\n')}\n\nUse /setup to configure, or /config provider=name.`,
+      message: `📋 *Available Providers:*\n\n${lines.join('\n\n')}\n\nUse \`/setup\` to configure, or \`/config provider=name\`.`,
     };
   }
 
@@ -90,7 +90,7 @@ export class ConfigHandler implements ICommandHandler {
     if (Object.keys(pairs).length === 0) {
       return {
         success: false,
-        message: '❌ Usage: /config key=value\nKeys: `from`, `subject`, `replyTo`, `cc`, `bcc`, `provider`, `apiKey`\nSMTP: `host`, `port`, `username`, `password`, `secure`, `defaultFrom`\nOr: /config show | /config reset | /config providers',
+        message: '❌ Usage: `/config key=value`\nKeys: `from`, `subject`, `replyTo`, `cc`, `bcc`, `provider`, `apiKey`\nSMTP: `host`, `port`, `username`, `password`, `secure`, `defaultFrom`\nOr: `/config show` | `/config reset` | `/config providers`',
       };
     }
 

@@ -43,9 +43,9 @@ export class SendHandler implements ICommandHandler {
     if (!from) {
       const provider = provCfg?.provider || 'unosend';
       if (provider === 'custom') {
-        return { success: false, message: '❌ No sender address. Set `DefaultFrom` in your SMTP config via /setup, or use /config from=you@domain.com' };
+        return { success: false, message: '❌ No sender address. Set `DefaultFrom` in your SMTP config via `/setup`, or use `/config from=you@domain.com`' };
       }
-      return { success: false, message: '❌ No sender address. Use /config from=you@domain.com or /setup to set your sender.' };
+      return { success: false, message: '❌ No sender address. Use `/config from=you@domain.com` or `/setup` to set your sender.' };
     }
 
     const finalArgs: Record<string, string> = { to: parsed.to, from, subject, body };
@@ -76,19 +76,19 @@ export class SendHandler implements ICommandHandler {
       '❌ Missing recipient. Try one of these formats:',
       '',
       '*Key-Value:*',
-      '/send to=email subject="Hello" body="Message"',
-      '/send to=email cc=a@b.com bcc=c@d.com body="Msg"',
+      '`/send to=email subject="Hello" body="Message"`',
+      '`/send to=email cc=a@b.com bcc=c@d.com body="Msg"`',
       '',
       '*Positional:*',
-      '/send email@example.com',
+      '`/send email@example.com`',
       '`Subject line`',
       '`Body content here...`',
       '',
       '*Shorthand:*',
-      '/send t/email s/Subject b/Body c/cc@addr bc/bcc@addr',
+      '`/send t/email s/Subject b/Body c/cc@addr bc/bcc@addr`',
       '',
       '*Interactive:*',
-      '/compose — guided step-by-step wizard',
+      '`/compose` — guided step-by-step wizard',
       '',
       '_Supports `Name <email>` format for from/to/cc/bcc._',
     ].join('\n');

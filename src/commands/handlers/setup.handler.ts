@@ -43,7 +43,7 @@ export class SetupHandler implements ICommandHandler {
 
         const parsed = this.parseIni(raw);
         if (!parsed.provider && !parsed.from) {
-            return { success: false, message: '❌ Could not parse setup. Use the template from /setup.' };
+            return { success: false, message: '❌ Could not parse setup. Use the template from `/setup`.' };
         }
 
         const results: string[] = [];

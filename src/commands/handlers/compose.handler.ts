@@ -24,11 +24,11 @@ export class ComposeHandler implements ICommandHandler {
     if (!from) {
       const provider = provCfg?.provider || 'unosend';
       if (provider === 'custom') {
-        return { success: false, message: '❌ No sender address. Set `DefaultFrom` in your SMTP config via /setup, or use /config from=you@domain.com' };
+        return { success: false, message: '❌ No sender address. Set `DefaultFrom` in your SMTP config via `/setup`, or use `/config from=you@domain.com`' };
       }
       return {
         success: false,
-        message: '❌ Set your sender address first:\n/config from=you@domain.com\n\nThen try /compose again.',
+        message: '❌ Set your sender address first:\n`/config from=you@domain.com`\n\nThen try `/compose` again.',
       };
     }
 
@@ -54,7 +54,7 @@ export class ComposeHandler implements ICommandHandler {
           '',
           'Reply to continue, or:',
           '`new` — Start a fresh email',
-          '/cancel — Discard this draft',
+          '`/cancel` — Discard this draft',
         ].filter(Boolean).join('\n'),
       };
     }
@@ -63,7 +63,7 @@ export class ComposeHandler implements ICommandHandler {
 
     return {
       success: true,
-      message: `📨 *Compose Email — Step 1/3* (draft \`${session.id}\`)\n\nWho do you want to send to?\n_(email address)_\n\nType /cancel anytime to abort.`,
+      message: `📨 *Compose Email — Step 1/3* (draft \`${session.id}\`)\n\nWho do you want to send to?\n_(email address)_\n\nType \`/cancel\` anytime to abort.`,
 
     };
   }
@@ -81,7 +81,7 @@ export class ComposeHandler implements ICommandHandler {
       const fresh = await this.conversation.createSession(ctx);
       return {
         success: true,
-        message: `📨 *Compose Email — Step 1/3* (draft \`${fresh.id}\`)\n\nWho do you want to send to?\n_(email address)_\n\nType /cancel anytime to abort.`,
+        message: `📨 *Compose Email — Step 1/3* (draft \`${fresh.id}\`)\n\nWho do you want to send to?\n_(email address)_\n\nType \`/cancel\` anytime to abort.`,
       };
     }
 
@@ -93,7 +93,7 @@ export class ComposeHandler implements ICommandHandler {
       case 'confirm': return this.handleConfirm(ctx, session, lower);
       default:
         await this.conversation.clearSession(ctx);
-        return { success: false, message: '❌ Session expired. Start again with /compose.' };
+        return { success: false, message: '❌ Session expired. Start again with `/compose`.' };
     }
   }
 
@@ -103,7 +103,7 @@ export class ComposeHandler implements ICommandHandler {
     for (const email of emails) {
       const v = this.validator.validateEmail(email);
       if (!v.valid) {
-        return { success: false, message: `❌ Invalid email \`${email}\`: ${v.error}\n\nTry again or /cancel.` };
+        return { success: false, message: `❌ Invalid email \`${email}\`: ${v.error}\n\nTry again or \`/cancel\`.` };
       }
     }
 
@@ -184,7 +184,7 @@ export class ComposeHandler implements ICommandHandler {
 
     if (trimmed === '.' || trimmed === 'done' || trimmed === 'quit') {
       if (session.bodyLines.length === 0) {
-        return { success: false, message: '❌ Body is empty. Type your message or /cancel.' };
+        return { success: false, message: '❌ Body is empty. Type your message or `/cancel`.' };
       }
       session.step = 'confirm';
       await this.conversation.setSession(ctx, session);
@@ -254,9 +254,9 @@ export class ComposeHandler implements ICommandHandler {
       await this.conversation.clearSession(ctx);
       const provider = provCfg?.provider || 'unosend';
       if (provider === 'custom') {
-        return { success: false, message: '❌ No sender address. Set `DefaultFrom` in your SMTP config via /setup, or use /config from=you@domain.com' };
+        return { success: false, message: '❌ No sender address. Set `DefaultFrom` in your SMTP config via `/setup`, or use `/config from=you@domain.com`' };
       }
-      return { success: false, message: '❌ No sender address. Use /config from=you@domain.com or /setup to set your sender.' };
+      return { success: false, message: '❌ No sender address. Use `/config from=you@domain.com` or `/setup` to set your sender.' };
     }
 
     const body = session.bodyLines.join('\n');
