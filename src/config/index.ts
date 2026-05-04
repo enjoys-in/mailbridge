@@ -51,6 +51,11 @@ export class AppConfig {
   get discordEnabled() { return this.bool('DISCORD_ENABLED'); }
   get discordToken() { return this.str('DISCORD_BOT_TOKEN', ''); }
 
+  get teamsEnabled() { return this.bool('TEAMS_ENABLED'); }
+  get teamsAppId() { return this.str('TEAMS_APP_ID', ''); }
+  get teamsAppPassword() { return this.str('TEAMS_APP_PASSWORD', ''); }
+  get teamsPort() { return this.int('TEAMS_PORT', 3978); }
+
   get whitelistedUsers() { return this.list('WHITELISTED_USERS'); }
 
   get rateLimitMaxRequests() { return this.int('RATE_LIMIT_MAX_REQUESTS', 10); }

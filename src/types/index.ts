@@ -1,7 +1,7 @@
 import type { ProviderConfig } from '@/services/providers/types';
 export type { ProviderConfig } from '@/services/providers/types';
 
-export type Platform = 'telegram' | 'slack' | 'discord';
+export type Platform = 'telegram' | 'slack' | 'discord' | 'teams';
 
 export interface UserContext {
   userId: string;

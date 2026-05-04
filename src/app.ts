@@ -38,7 +38,7 @@ import { SetupHandler } from '@/commands/handlers/setup.handler';
 import { DraftHandler } from '@/commands/handlers/draft.handler';
 import { CancelHandler } from '@/commands/handlers/cancel.handler';
 
-import { type BotAdapter, TelegramAdapter, SlackAdapter, DiscordAdapter } from '@/adapters';
+import { type BotAdapter, TelegramAdapter, SlackAdapter, DiscordAdapter, TeamsAdapter } from '@/adapters';
 
 export class Application {
   private readonly config: AppConfig;
@@ -257,6 +257,16 @@ export class Application {
 
     if (this.config.discordEnabled) {
       const adapter = new DiscordAdapter(this.config.discordToken, this.logger);
+      adapter.setHandler(handler);
+      await adapter.start();
+      this.adapters.push(adapter);
+    }
+
+    if (this.config.teamsEnabled) {
+      const adapter = new TeamsAdapter(
+        this.config.teamsAppId, this.config.teamsAppPassword,
+        this.config.teamsPort, this.logger,
+      );
       adapter.setHandler(handler);
       await adapter.start();
       this.adapters.push(adapter);

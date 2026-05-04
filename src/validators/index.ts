@@ -7,8 +7,13 @@ const emailSchema = z.string().email('Invalid email address');
  *   - user@domain.com
  *   - Name <user@domain.com>
  *   - "Name" <user@domain.com>
+ *   - Slack: <mailto:user@domain.com|user@domain.com>
  */
 function extractEmail(input: string): string {
+  // Slack mailto format: <mailto:email|email>
+  const slackMatch = input.match(/<mailto:([^|>]+)(?:\|[^>]+)?>/);
+  if (slackMatch) return slackMatch[1].trim();
+
   const match = input.match(/<([^>]+)>/);
   return match ? match[1].trim() : input.trim();
 }

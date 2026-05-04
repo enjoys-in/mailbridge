@@ -16,6 +16,19 @@ export class SlackAdapter extends BaseBotAdapter {
     super(logger);
   }
 
+  /** Strip Slack-specific markup so handlers receive clean text */
+  private sanitize(text: string): string {
+    return text
+      // <mailto:email|email> → <email> (preserve angle brackets for Name <email> format)
+      .replace(/<mailto:([^|>]+)(?:\|[^>]+)?>/g, '<$1>')
+      // <http://url|label> → label (or url if no label)
+      .replace(/<(https?:\/\/[^|>]+)\|([^>]+)>/g, '$2')
+      .replace(/<(https?:\/\/[^>]+)>/g, '$1')
+      // <@U123> → @user (keep as-is, rarely relevant)
+      // <#C123|channel> → #channel
+      .replace(/<#[^|>]+\|([^>]+)>/g, '#$1');
+  }
+
   async start(): Promise<void> {
     if (!this.botToken || !this.appToken) throw new Error('Slack tokens not set');
 
@@ -28,7 +41,7 @@ export class SlackAdapter extends BaseBotAdapter {
 
     this.app.message(async ({ message, say }) => {
       if (message.subtype || !('text' in message)) return;
-      const text = message.text || '';
+      const text = this.sanitize(message.text || '');
       if (!this.handler) return;
 
       const ctx: UserContext = { userId: message.user || '', platform: 'slack' };
@@ -49,7 +62,7 @@ export class SlackAdapter extends BaseBotAdapter {
         await ack();
         if (!this.handler) return;
 
-        const text = `/${cmd}${command.text ? ' ' + command.text : ''}`;
+        const text = `/${cmd}${command.text ? ' ' + this.sanitize(command.text) : ''}`;
         const ctx: UserContext = { userId: command.user_id, platform: 'slack' };
 
         try {
@@ -72,7 +85,7 @@ export class SlackAdapter extends BaseBotAdapter {
 
     this.app.event('app_mention', async ({ event, say }) => {
       if (!this.handler) return;
-      const text = event.text.replace(/<@[^>]+>\s*/, '').trim();
+      const text = this.sanitize(event.text.replace(/<@[^>]+>\s*/, '').trim());
       if (!text.startsWith('/') && !text.startsWith('!')) return;
 
       const ctx: UserContext = { userId: event.user || '', platform: 'slack' };
