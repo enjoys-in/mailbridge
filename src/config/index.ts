@@ -78,4 +78,7 @@ export class AppConfig {
   get httpApiEnabled() { return this.bool('HTTP_API_ENABLED'); }
   get httpApiPort() { return this.int('HTTP_API_PORT', 3100); }
   get httpApiSecret() { return this.str('HTTP_API_SECRET', ''); }
+
+  /** When true, run the email worker in the same process as the bot (default: true for single-process mode) */
+  get workerEnabled() { return this.bool('WORKER_ENABLED', true); }
 }

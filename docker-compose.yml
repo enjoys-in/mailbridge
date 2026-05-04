@@ -23,6 +23,21 @@ services:
       - .env
     environment:
       - REDIS_URL=redis://redis:6379
+      - WORKER_ENABLED=false
+    volumes:
+      - rocksdb_data:/app/data
+    restart: unless-stopped
+
+  worker:
+    build: .
+    command: bun dist/worker.js
+    depends_on:
+      redis:
+        condition: service_healthy
+    env_file:
+      - .env
+    environment:
+      - REDIS_URL=redis://redis:6379
     volumes:
       - rocksdb_data:/app/data
     restart: unless-stopped

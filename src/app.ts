@@ -92,9 +92,14 @@ export class Application {
     const jobQueue = createJobQueue<EmailJob>(this.config.queueBackend, queueOpts);
     this.emailQueue = new EmailQueue(jobQueue, this.config.queueMaxRetries, this.config.queueRetryDelayMs, this.logger);
 
-    const processor = EmailWorker.createProcessor(providerFactory, analytics, this.logger);
-    const jobWorker = createJobWorker<EmailJob>(this.config.queueBackend, processor, queueOpts, jobQueue);
-    this.emailWorker = new EmailWorker(jobWorker, providerFactory, analytics, this.logger);
+    // Worker runs in-process by default. Set WORKER_ENABLED=false to run separately via `bun dist/worker.js`
+    if (this.config.workerEnabled) {
+      const processor = EmailWorker.createProcessor(providerFactory, analytics, this.logger);
+      const jobWorker = createJobWorker<EmailJob>(this.config.queueBackend, processor, queueOpts, jobQueue);
+      this.emailWorker = new EmailWorker(jobWorker, providerFactory, analytics, this.logger);
+    } else {
+      this.logger.info('Worker disabled in this process — run separately: bun dist/worker.js');
+    }
 
     // --- Middleware ---
     const limiter = new RateLimiter(this.store, this.config.rateLimitMaxRequests, this.config.rateLimitWindowSeconds);
@@ -166,6 +171,7 @@ export class Application {
       ['Storage Backend', this.config.storageBackend.toUpperCase()],
       ['Queue Backend', this.config.queueBackend.toUpperCase()],
       ['Queue Concurrency', String(this.config.queueConcurrency)],
+      ['Worker', this.config.workerEnabled ? 'IN-PROCESS' : 'EXTERNAL (separate process)'],
       ['Rate Limit', `${this.config.rateLimitMaxRequests} req / ${this.config.rateLimitWindowSeconds}s`],
       ['HTTP API', this.httpApi ? `port ${this.config.httpApiPort}` : 'disabled'],
       ['Adapters', enabledAdapters.length > 0 ? enabledAdapters.join(', ') : '(none)'],

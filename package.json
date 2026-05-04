@@ -6,9 +6,11 @@
   "scripts": {
     "build": "swc src -d dist --strip-leading-paths",
     "start": "bun dist/index.js",
+    "start:worker": "bun dist/worker.js",
     "dev": "bun run build && bun --watch dist/index.js",
     "dev:swc": "swc src -d dist --strip-leading-paths -w --source-maps",
     "dev:run": "bun --watch dist/index.js",
+    "dev:worker": "bun --watch dist/worker.js",
     "typecheck": "tsc --noEmit",
     "lint": "eslint src/",
     "lint:fix": "eslint src/ --fix"

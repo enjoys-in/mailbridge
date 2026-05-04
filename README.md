@@ -204,17 +204,30 @@ redis-server
 
 ### 4. Run
 
+**Single-process mode** (bot + worker together, default):
 ```bash
 # Development (build + watch)
 bun run dev
 
-# Or in separate terminals:
-bun run dev:swc    # SWC watch mode
-bun run dev:run    # Bun --watch
-
 # Production
 bun run build
 bun start
+```
+
+**Separate worker process** (recommended for production):
+```bash
+# Terminal 1 — Bot (no worker)
+WORKER_ENABLED=false bun start
+
+# Terminal 2 — Worker only
+bun run start:worker
+```
+
+Development with separate worker:
+```bash
+bun run dev:swc          # SWC watch mode (builds both)
+bun run dev:run          # Bot with --watch
+bun run dev:worker       # Worker with --watch (separate terminal)
 ```
 
 ### 5. Docker (Full Stack)
@@ -223,7 +236,12 @@ bun start
 docker compose up -d
 ```
 
-The compose file mounts persistent volumes for both Redis (`redis_data`) and RocksDB (`rocksdb_data:/app/data`), so data survives container restarts.
+The compose file runs the bot and worker as **separate containers**:
+- `unosend` — Bot process (`WORKER_ENABLED=false`)
+- `worker` — Email worker process (`bun dist/worker.js`)
+- `redis` — Shared Redis backend
+
+Persistent volumes: `redis_data` (Redis), `rocksdb_data:/app/data` (RocksDB + SQLite).
 
 ## Commands
 
@@ -407,7 +425,8 @@ Shows your personal stats, global today stats, and all-time totals.
 
 ```
 src/
-├── index.ts                    # Bootstrap & signal handlers
+├── index.ts                    # Bootstrap & signal handlers (bot + optional worker)
+├── worker.ts                   # Standalone email worker entry point
 ├── app.ts                      # Composition root (DI wiring)
 ├── config/index.ts             # AppConfig class (all .env getters)
 ├── types/index.ts              # Interfaces & types
@@ -601,6 +620,7 @@ When `SUBSCRIPTION_ENABLED=false` (default), all users have unrestricted access 
 | `QUEUE_RATE_DURATION_MS` | No | `1000` | Rate window duration |
 | `QUEUE_REMOVE_ON_COMPLETE` | No | `1000` | Keep N completed jobs |
 | `QUEUE_REMOVE_ON_FAIL` | No | `5000` | Keep N failed jobs |
+| `WORKER_ENABLED` | No | `true` | Run email worker in-process. Set `false` to run separately via `bun dist/worker.js` |
 
 ### Validation
 
