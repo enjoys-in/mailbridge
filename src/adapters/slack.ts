@@ -42,6 +42,34 @@ export class SlackAdapter extends BaseBotAdapter {
       }
     });
 
+    // Handle slash commands
+    const commands = ['start', 'send', 'compose', 'draft', 'cancel', 'setup', 'config', 'template', 'stats', 'help'];
+    for (const cmd of commands) {
+      this.app.command(`/${cmd}`, async ({ command, ack }) => {
+        await ack();
+        if (!this.handler) return;
+
+        const text = `/${cmd}${command.text ? ' ' + command.text : ''}`;
+        const ctx: UserContext = { userId: command.user_id, platform: 'slack' };
+
+        try {
+          const result = await this.handler(ctx, text);
+          if (result.message) {
+            await this.app!.client.chat.postMessage({
+              channel: command.user_id,
+              text: result.message,
+            });
+          }
+        } catch (err) {
+          this.logger.error('Slack command error', { error: err, command: cmd, userId: ctx.userId });
+          await this.app!.client.chat.postMessage({
+            channel: command.user_id,
+            text: '❌ An error occurred.',
+          });
+        }
+      });
+    }
+
     this.app.event('app_mention', async ({ event, say }) => {
       if (!this.handler) return;
       const text = event.text.replace(/<@[^>]+>\s*/, '').trim();
