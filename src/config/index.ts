@@ -40,9 +40,6 @@ export class AppConfig {
   get queueBackend() { return this.str('QUEUE_BACKEND', this.redisUrl ? 'bullmq' : 'sqlite') as 'bullmq' | 'sqlite'; }
   get sqliteQueuePath() { return this.str('SQLITE_QUEUE_PATH', './data/unosend-queue.db'); }
 
-  get unosendApiKey() { return this.str('UNOSEND_API_KEY'); }
-  get unosendApiUrl() { return this.str('UNOSEND_API_URL', 'https://api.unosend.co'); }
-
   get telegramEnabled() { return this.bool('TELEGRAM_ENABLED'); }
   get telegramToken() { return this.str('TELEGRAM_BOT_TOKEN', ''); }
 
@@ -70,11 +67,15 @@ export class AppConfig {
   get maxBodyLength() { return this.int('MAX_BODY_LENGTH', 50000); }
   get maxSubjectLength() { return this.int('MAX_SUBJECT_LENGTH', 998); }
 
-  get emailProvider() { return this.str('EMAIL_PROVIDER', 'unosend') as 'unosend' | 'smtp'; }
+  /** When false, all users can use any provider including custom SMTP */
+  get subscriptionEnabled() { return this.bool('SUBSCRIPTION_ENABLED'); }
 
-  get smtpHost() { return this.str('SMTP_HOST', ''); }
-  get smtpPort() { return this.int('SMTP_PORT', 587); }
-  get smtpSecure() { return this.bool('SMTP_SECURE'); }
-  get smtpUser() { return this.str('SMTP_USER', ''); }
-  get smtpPass() { return this.str('SMTP_PASS', ''); }
+  /** Unosend API key — used as the default/fallback provider */
+  get unosendApiKey() { return this.str('UNOSEND_API_KEY', ''); }
+  get unosendApiUrl() { return this.str('UNOSEND_API_URL', 'https://api.unosend.co'); }
+
+  /** HTTP API for subscription management */
+  get httpApiEnabled() { return this.bool('HTTP_API_ENABLED'); }
+  get httpApiPort() { return this.int('HTTP_API_PORT', 3100); }
+  get httpApiSecret() { return this.str('HTTP_API_SECRET', ''); }
 }

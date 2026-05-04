@@ -1,6 +1,12 @@
 import type { ICommandHandler, UserContext, CommandResult } from '@/types';
 import type { ConfigStore } from '@/services/config-store';
 import type { InputValidator } from '@/validators';
+import type { ProviderStore } from '@/services/provider-store';
+import type { SubscriptionService } from '@/services/subscription';
+import {
+  type ProviderConfig, type ProviderType,
+  ALL_PROVIDERS, PROVIDER_FIELDS, isProviderType, validateProviderConfig,
+} from '@/services/providers/types';
 
 export class ConfigHandler implements ICommandHandler {
   readonly command = 'config';
@@ -8,6 +14,8 @@ export class ConfigHandler implements ICommandHandler {
   constructor(
     private readonly store: ConfigStore,
     private readonly validator: InputValidator,
+    private readonly providerStore: ProviderStore,
+    private readonly subscription: SubscriptionService,
   ) {}
 
   async handle(ctx: UserContext, args: Record<string, string>): Promise<CommandResult> {
@@ -15,43 +23,89 @@ export class ConfigHandler implements ICommandHandler {
 
     if (sub === 'show') return this.show(ctx);
     if (sub === 'reset') return this.reset(ctx);
+    if (sub === 'provider') return this.showProvider(ctx);
+    if (sub === 'providers') return this.listProviders();
     return this.update(ctx, args);
   }
 
   private async show(ctx: UserContext): Promise<CommandResult> {
     const cfg = await this.store.get(ctx);
+    const provCfg = await this.providerStore.get(ctx.platform, ctx.userId);
     const entries = Object.entries(cfg).filter(([, v]) => v !== undefined);
 
-    if (entries.length === 0) {
-      return { success: true, message: '📋 No configuration set. Use `/config key=value` to set defaults.' };
-    }
+    const lines: string[] = [];
+    if (entries.length > 0) lines.push(...entries.map(([k, v]) => `• \`${k}\` = \`${v}\``));
 
-    const lines = entries.map(([k, v]) => `• \`${k}\` = \`${v}\``);
+    lines.push('');
+    lines.push(`*Provider:* \`${provCfg?.provider || 'unosend'}\``);
+    if (provCfg?.apiKey) lines.push(`• \`apiKey\` = \`${provCfg.apiKey.slice(0, 6)}...\``);
+    if (provCfg?.host) lines.push(`• \`host\` = \`${provCfg.host}\``);
+    if (provCfg?.port) lines.push(`• \`port\` = \`${provCfg.port}\``);
+    if (provCfg?.defaultFrom) lines.push(`• \`defaultFrom\` = \`${provCfg.defaultFrom}\``);
+
     return { success: true, message: `📋 *Your Configuration:*\n${lines.join('\n')}` };
+  }
+
+  private async showProvider(ctx: UserContext): Promise<CommandResult> {
+    const cfg = await this.providerStore.get(ctx.platform, ctx.userId);
+    if (!cfg) return { success: true, message: '📋 No provider configured. Using default `unosend`.\nSee /config providers for options.' };
+
+    const lines = [`*Provider:* \`${cfg.provider}\``];
+    if (cfg.apiKey) lines.push(`• API Key: \`${cfg.apiKey.slice(0, 6)}...\``);
+    if (cfg.host) lines.push(`• Host: \`${cfg.host}\``);
+    if (cfg.port) lines.push(`• Port: \`${cfg.port}\``);
+    if (cfg.username) lines.push(`• Username: \`${cfg.username}\``);
+    if (cfg.secure) lines.push(`• Secure: \`${cfg.secure}\``);
+    if (cfg.defaultFrom) lines.push(`• Default From: \`${cfg.defaultFrom}\``);
+
+    return { success: true, message: `📋 *Email Provider Config:*\n${lines.join('\n')}` };
+  }
+
+  private listProviders(): CommandResult {
+    const lines = ALL_PROVIDERS.map((p) => {
+      const f = PROVIDER_FIELDS[p];
+      const req = f.required.map((r) => `\`${r}\``).join(', ');
+      const opt = f.optional.length > 0 ? ` _(optional: ${f.optional.map((o) => `\`${o}\``).join(', ')})_` : '';
+      const label = p === 'custom' ? '🔧 custom (SMTP)' : `📨 ${p}`;
+      return `${label}\n  Required: ${req}${opt}`;
+    });
+
+    return {
+      success: true,
+      message: `📋 *Available Providers:*\n\n${lines.join('\n\n')}\n\nUse /setup to configure, or /config provider=name.`,
+    };
   }
 
   private async reset(ctx: UserContext): Promise<CommandResult> {
     await this.store.reset(ctx);
-    return { success: true, message: '✅ Configuration reset to defaults.' };
+    await this.providerStore.reset(ctx.platform, ctx.userId);
+    return { success: true, message: '✅ All configuration reset to defaults.' };
   }
 
   private async update(ctx: UserContext, args: Record<string, string>): Promise<CommandResult> {
     const pairs = { ...args };
     delete pairs._sub;
+    delete pairs._raw;
 
     if (Object.keys(pairs).length === 0) {
       return {
         success: false,
-        message: '❌ Usage: `/config key=value`\nKeys: `from`, `subject`, `replyTo`\nOr: `/config show` | `/config reset`',
+        message: '❌ Usage: /config key=value\nKeys: `from`, `subject`, `replyTo`, `cc`, `bcc`, `provider`, `apiKey`\nSMTP: `host`, `port`, `username`, `password`, `secure`, `defaultFrom`\nOr: /config show | /config reset | /config providers',
       };
     }
 
+    // Handle provider-related keys
+    const providerKeys = ['provider', 'apikey', 'host', 'port', 'username', 'password', 'secure', 'defaultfrom'];
+    const provPairs: Record<string, string> = {};
+    const cfgPairs: Record<string, string> = {};
     const invalid: string[] = [];
-    const valid: Record<string, string> = {};
 
     for (const [key, value] of Object.entries(pairs)) {
-      if (this.validator.isValidConfigKey(key)) {
-        valid[key === 'replyto' ? 'replyTo' : key] = value;
+      const lower = key.toLowerCase();
+      if (providerKeys.includes(lower)) {
+        provPairs[lower] = value;
+      } else if (this.validator.isValidConfigKey(key)) {
+        cfgPairs[key === 'replyto' ? 'replyTo' : key] = value;
       } else {
         invalid.push(key);
       }
@@ -60,12 +114,68 @@ export class ConfigHandler implements ICommandHandler {
     if (invalid.length > 0) {
       return {
         success: false,
-        message: `❌ Invalid key(s): ${invalid.map((k) => `\`${k}\``).join(', ')}\nAllowed: \`from\`, \`subject\`, \`replyTo\``,
+        message: `❌ Invalid key(s): ${invalid.map((k) => `\`${k}\``).join(', ')}`,
       };
     }
 
-    await this.store.setMultiple(ctx, valid);
-    const summary = Object.entries(valid).map(([k, v]) => `• \`${k}\` → \`${v}\``).join('\n');
-    return { success: true, message: `✅ Configuration updated:\n${summary}` };
+    const results: string[] = [];
+
+    // Update general config
+    if (Object.keys(cfgPairs).length > 0) {
+      await this.store.setMultiple(ctx, cfgPairs);
+      results.push(...Object.entries(cfgPairs).map(([k, v]) => `• \`${k}\` → \`${v}\``));
+    }
+
+    // Update provider config
+    if (Object.keys(provPairs).length > 0) {
+      const provResult = await this.updateProvider(ctx, provPairs);
+      if (!provResult.success) return provResult;
+      results.push(provResult.message);
+    }
+
+    return { success: true, message: `✅ Updated:\n${results.join('\n')}` };
+  }
+
+  private async updateProvider(ctx: UserContext, pairs: Record<string, string>): Promise<CommandResult> {
+    const existing = await this.providerStore.get(ctx.platform, ctx.userId) || { provider: 'unosend' as ProviderType };
+
+    if (pairs.provider) {
+      if (!isProviderType(pairs.provider)) {
+        return { success: false, message: `❌ Unknown provider: \`${pairs.provider}\`\nAvailable: ${ALL_PROVIDERS.map((p) => `\`${p}\``).join(', ')}` };
+      }
+
+      // Check subscription for custom SMTP
+      if (pairs.provider === 'custom') {
+        const subscribed = await this.subscription.isSubscribed(ctx.platform, ctx.userId);
+        if (!subscribed) {
+          return { success: false, message: '❌ Custom SMTP requires a subscription. Contact admin to upgrade.' };
+        }
+      }
+      existing.provider = pairs.provider;
+    }
+
+    const fieldMap: Record<string, keyof ProviderConfig> = {
+      apikey: 'apiKey', host: 'host', port: 'port',
+      username: 'username', password: 'password', secure: 'secure', defaultfrom: 'defaultFrom',
+    };
+
+    for (const [key, value] of Object.entries(pairs)) {
+      if (key === 'provider') continue;
+      const mapped = fieldMap[key];
+      if (mapped) {
+        const record = existing as unknown as Record<string, unknown>;
+        record[mapped] = mapped === 'port' ? parseInt(value, 10) : value;
+      }
+    }
+
+    const errors = validateProviderConfig(existing);
+    if (errors.length > 0) {
+      // Still save partial config, just warn
+      await this.providerStore.set(ctx.platform, ctx.userId, existing);
+      return { success: true, message: `• Provider: \`${existing.provider}\` _(incomplete: ${errors.join(', ')})_` };
+    }
+
+    await this.providerStore.set(ctx.platform, ctx.userId, existing);
+    return { success: true, message: `• Provider: \`${existing.provider}\` ✅` };
   }
 }

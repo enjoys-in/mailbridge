@@ -3,6 +3,7 @@ import type { ConfigStore } from '@/services/config-store';
 import type { TemplateStore } from '@/services/template-store';
 import type { InputValidator } from '@/validators';
 import type { EmailQueue } from '@/queue/email-queue';
+import type { ProviderStore } from '@/services/provider-store';
 import { parseSendInput } from '@/parser';
 
 export class SendHandler implements ICommandHandler {
@@ -13,6 +14,7 @@ export class SendHandler implements ICommandHandler {
     private readonly templateStore: TemplateStore,
     private readonly validator: InputValidator,
     private readonly queue: EmailQueue,
+    private readonly providerStore: ProviderStore,
   ) {}
 
   async handle(ctx: UserContext, args: Record<string, string>): Promise<CommandResult> {
@@ -30,28 +32,39 @@ export class SendHandler implements ICommandHandler {
     }
 
     const userCfg = await this.configStore.get(ctx);
-    const from = parsed.from || userCfg.from;
+    const provCfg = await this.providerStore.get(ctx.platform, ctx.userId);
+    const from = parsed.from || userCfg.from || provCfg?.defaultFrom;
     const subject = parsed.subject || userCfg.subject || '(No Subject)';
     const replyTo = parsed.replyTo || userCfg.replyTo;
+    const cc = parsed.cc || userCfg.cc;
+    const bcc = parsed.bcc || userCfg.bcc;
     const body = parsed.body || '';
 
     if (!from) {
-      return { success: false, message: '❌ No sender address. Use `/config from=you@domain.com` or add `from=...`.' };
+      return { success: false, message: '❌ No sender address. Use /config from=you@domain.com or /setup.' };
     }
 
     const finalArgs: Record<string, string> = { to: parsed.to, from, subject, body };
+    if (cc) finalArgs.cc = cc;
+    if (bcc) finalArgs.bcc = bcc;
     const validation = this.validator.validateSendParams(finalArgs);
     if (!validation.valid) {
       return { success: false, message: `❌ Validation failed:\n${validation.errors.map((e) => `• ${e}`).join('\n')}` };
     }
 
-    const params: SendEmailParams = { to: parsed.to, subject, body, from, replyTo };
-    const jobId = await this.queue.enqueue(ctx, params);
+    const params: SendEmailParams = { to: parsed.to, subject, body, from, replyTo, cc, bcc };
+    const jobId = await this.queue.enqueue(ctx, params, provCfg || undefined);
 
-    return {
-      success: true,
-      message: `✅ Email queued!\n• To: \`${parsed.to}\`\n• Subject: \`${subject}\`\n• Job: \`${jobId.slice(0, 8)}...\``,
-    };
+    const parts = [
+      `✅ Email queued!`,
+      `• To: \`${parsed.to}\``,
+    ];
+    if (cc) parts.push(`• CC: \`${cc}\``);
+    if (bcc) parts.push(`• BCC: \`${bcc}\``);
+    parts.push(`• Subject: \`${subject}\``);
+    parts.push(`• Job: \`${jobId.slice(0, 8)}...\``);
+
+    return { success: true, message: parts.join('\n') };
   }
 
   private usageMessage(): string {
@@ -59,18 +72,21 @@ export class SendHandler implements ICommandHandler {
       '❌ Missing recipient. Try one of these formats:',
       '',
       '*Key-Value:*',
-      '`/send to=email subject="Hello" body="Message"`',
+      '/send to=email subject="Hello" body="Message"',
+      '/send to=email cc=a@b.com bcc=c@d.com body="Msg"',
       '',
       '*Positional:*',
-      '`/send email@example.com`',
+      '/send email@example.com',
       '`Subject line`',
       '`Body content here...`',
       '',
       '*Shorthand:*',
-      '`/send t/email s/Subject b/Body text`',
+      '/send t/email s/Subject b/Body c/cc@addr bc/bcc@addr',
       '',
       '*Interactive:*',
-      '`/compose` — guided step-by-step wizard',
+      '/compose — guided step-by-step wizard',
+      '',
+      '_Supports `Name <email>` format for from/to/cc/bcc._',
     ].join('\n');
   }
 }

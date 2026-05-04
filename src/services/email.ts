@@ -35,6 +35,8 @@ export class EmailService implements IEmailProvider {
           subject: params.subject,
           text: params.body,
           reply_to: params.replyTo || undefined,
+          cc: params.cc ? params.cc.split(',').map((e) => e.trim()) : undefined,
+          bcc: params.bcc ? params.bcc.split(',').map((e) => e.trim()) : undefined,
         }),
       });
 

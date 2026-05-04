@@ -1,20 +1,22 @@
 import type winston from 'winston';
 import { AppConfig } from '@/config';
 import { createLogger } from '@/lib/logger';
-import type { UserContext, CommandResult, EmailJob, IEmailProvider } from '@/types';
+import type { UserContext, CommandResult, EmailJob } from '@/types';
 
 import { type IKeyValueStore, createStore } from '@/lib/store';
 import { RedisStore } from '@/lib/store/redis-store';
 import { createJobQueue, createJobWorker } from '@/lib/queue';
 
-import { EmailService } from '@/services/email';
-import { SmtpEmailService } from '@/services/smtp';
 import { ConfigStore } from '@/services/config-store';
 import { TemplateStore } from '@/services/template-store';
 import { AnalyticsService } from '@/services/analytics';
 import { ConversationManager } from '@/services/conversation';
 import { DraftReminderService } from '@/services/draft-reminder';
 import { RateLimiter } from '@/services/rate-limiter';
+import { ProviderStore } from '@/services/provider-store';
+import { SubscriptionService } from '@/services/subscription';
+import { ProviderFactory } from '@/services/providers/factory';
+import { HttpApi } from '@/http/server';
 import { InputValidator } from '@/validators';
 
 import { EmailQueue } from '@/queue/email-queue';
@@ -32,6 +34,7 @@ import { TemplateHandler } from '@/commands/handlers/template.handler';
 import { StatsHandler } from '@/commands/handlers/stats.handler';
 import { ComposeHandler } from '@/commands/handlers/compose.handler';
 import { StartHandler } from '@/commands/handlers/start.handler';
+import { SetupHandler } from '@/commands/handlers/setup.handler';
 
 import { type BotAdapter, TelegramAdapter, SlackAdapter, DiscordAdapter } from '@/adapters';
 
@@ -46,6 +49,7 @@ export class Application {
   private emailQueue!: EmailQueue;
   private emailWorker!: EmailWorker;
   private draftReminder!: DraftReminderService;
+  private httpApi: HttpApi | null = null;
 
   constructor() {
     this.config = new AppConfig();
@@ -61,16 +65,17 @@ export class Application {
       rocksdbPath: this.config.rocksdbPath,
     });
 
-    // --- Services ---
+    // --- Core Services ---
     const validator = new InputValidator(this.config.maxBodyLength, this.config.maxSubjectLength);
     const configStore = new ConfigStore(this.store, this.logger);
     const templateStore = new TemplateStore(this.store, this.logger);
     const analytics = new AnalyticsService(this.store);
     const conversationManager = new ConversationManager(this.store);
-    const emailService = this.createEmailProvider();
+    const providerStore = new ProviderStore(this.store, this.logger);
+    const subscription = new SubscriptionService(this.store, this.config.subscriptionEnabled);
+    const providerFactory = new ProviderFactory(this.logger, this.config.unosendApiKey, this.config.unosendApiUrl);
 
     // --- Queue Backend ---
-    const queueBackend = this.config.queueBackend;
     const redisConn = this.store instanceof RedisStore ? this.store.getRawClient() : undefined;
     const queueOpts = {
       queueName: 'unosend-email',
@@ -82,12 +87,12 @@ export class Application {
       limiter: { max: this.config.queueRateMax, duration: this.config.queueRateDurationMs },
     };
 
-    const jobQueue = createJobQueue<EmailJob>(queueBackend, queueOpts);
+    const jobQueue = createJobQueue<EmailJob>(this.config.queueBackend, queueOpts);
     this.emailQueue = new EmailQueue(jobQueue, this.config.queueMaxRetries, this.config.queueRetryDelayMs, this.logger);
 
-    const processor = EmailWorker.createProcessor(emailService, analytics, this.logger);
-    const jobWorker = createJobWorker<EmailJob>(queueBackend, processor, queueOpts, jobQueue);
-    this.emailWorker = new EmailWorker(jobWorker, emailService, analytics, this.logger);
+    const processor = EmailWorker.createProcessor(providerFactory, analytics, this.logger);
+    const jobWorker = createJobWorker<EmailJob>(this.config.queueBackend, processor, queueOpts, jobQueue);
+    this.emailWorker = new EmailWorker(jobWorker, providerFactory, analytics, this.logger);
 
     // --- Middleware ---
     const limiter = new RateLimiter(this.store, this.config.rateLimitMaxRequests, this.config.rateLimitWindowSeconds);
@@ -96,15 +101,16 @@ export class Application {
       .use(new RateLimitGuard(limiter, this.logger));
 
     // --- Command Router ---
-    const composeHandler = new ComposeHandler(conversationManager, configStore, validator, this.emailQueue);
+    const composeHandler = new ComposeHandler(conversationManager, configStore, validator, this.emailQueue, providerStore);
 
     this.router = new CommandRouter()
       .register(new StartHandler())
       .register(new HelpHandler())
-      .register(new ConfigHandler(configStore, validator))
-      .register(new SendHandler(configStore, templateStore, validator, this.emailQueue))
+      .register(new ConfigHandler(configStore, validator, providerStore, subscription))
+      .register(new SendHandler(configStore, templateStore, validator, this.emailQueue, providerStore))
       .register(new TemplateHandler(templateStore))
       .register(new StatsHandler(analytics))
+      .register(new SetupHandler(configStore, providerStore, subscription))
       .register(composeHandler);
 
     // --- Adapters ---
@@ -112,6 +118,12 @@ export class Application {
 
     if (this.adapters.length === 0) {
       this.logger.warn('No adapters enabled — set *_ENABLED=true in .env');
+    }
+
+    // --- HTTP API for subscriptions ---
+    if (this.config.httpApiEnabled && this.config.httpApiSecret) {
+      this.httpApi = new HttpApi(subscription, this.config.httpApiSecret, this.logger);
+      this.httpApi.start(this.config.httpApiPort);
     }
 
     // --- Draft Reminder (cron-like) ---
@@ -130,6 +142,7 @@ export class Application {
   async stop(): Promise<void> {
     this.logger.info('Shutting down Unosend...');
     if (this.draftReminder) this.draftReminder.stop();
+    if (this.httpApi) this.httpApi.stop();
     for (const adapter of this.adapters) await adapter.stop();
     if (this.emailWorker) await this.emailWorker.close();
     if (this.emailQueue) await this.emailQueue.close();
@@ -144,11 +157,13 @@ export class Application {
 
     const rows: [string, string][] = [
       ['Environment', this.config.nodeEnv],
-      ['Email Provider', this.config.emailProvider.toUpperCase()],
+      ['Email Provider', 'Dynamic (per-user)'],
+      ['Subscription Mode', this.config.subscriptionEnabled ? 'ENABLED' : 'DISABLED (all access)'],
       ['Storage Backend', this.config.storageBackend.toUpperCase()],
       ['Queue Backend', this.config.queueBackend.toUpperCase()],
       ['Queue Concurrency', String(this.config.queueConcurrency)],
       ['Rate Limit', `${this.config.rateLimitMaxRequests} req / ${this.config.rateLimitWindowSeconds}s`],
+      ['HTTP API', this.httpApi ? `port ${this.config.httpApiPort}` : 'disabled'],
       ['Adapters', enabledAdapters.length > 0 ? enabledAdapters.join(', ') : '(none)'],
     ];
 
@@ -179,23 +194,6 @@ export class Application {
     }
     console.log(`└${line}┘`);
     console.log('');
-  }
-
-  private createEmailProvider(): IEmailProvider {
-    if (this.config.emailProvider === 'smtp') {
-      this.logger.info('Using SMTP email provider', { host: this.config.smtpHost, port: this.config.smtpPort });
-      return new SmtpEmailService(
-        this.logger,
-        this.config.smtpHost, this.config.smtpPort,
-        this.config.smtpSecure, this.config.smtpUser, this.config.smtpPass,
-      );
-    }
-
-    this.logger.info('Using Unosend email provider');
-    return new EmailService(
-      this.config.unosendApiKey,
-      this.logger, this.config.unosendApiUrl,
-    );
   }
 
   private async startAdapters(conversation: ConversationManager, composeHandler: ComposeHandler): Promise<void> {

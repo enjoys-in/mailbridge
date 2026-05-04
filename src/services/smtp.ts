@@ -31,6 +31,8 @@ export class SmtpEmailService implements IEmailProvider {
         subject: params.subject,
         text: params.body,
         replyTo: params.replyTo || undefined,
+        cc: params.cc || undefined,
+        bcc: params.bcc || undefined,
       });
 
       this.logger.info('Email sent via SMTP', { messageId: info.messageId, to: params.to });

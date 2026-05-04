@@ -15,20 +15,20 @@ export class TemplateHandler implements ICommandHandler {
       default:
         return {
           success: false,
-          message: '❌ Usage: `/template [save|list|show|delete]`\n• `save name=... body=...`\n• `list`\n• `show name=...`\n• `delete name=...`',
+          message: '❌ Usage: /template [save|list|show|delete]\n• `save name=... body=...`\n• `list`\n• `show name=...`\n• `delete name=...`',
         };
     }
   }
 
   private async list(ctx: UserContext): Promise<CommandResult> {
     const names = await this.store.list(ctx);
-    if (names.length === 0) return { success: true, message: '📋 No templates. Use `/template save name=... body=...`' };
+    if (names.length === 0) return { success: true, message: '📋 No templates. Use /template save name=... body=...' };
     return { success: true, message: `📋 *Templates:*\n${names.map((n) => `• \`${n}\``).join('\n')}` };
   }
 
   private async save(ctx: UserContext, args: Record<string, string>): Promise<CommandResult> {
-    if (!args.name) return { success: false, message: '❌ Missing `name`. Usage: `/template save name=... body=...`' };
-    if (!args.body) return { success: false, message: '❌ Missing `body`. Usage: `/template save name=... body=...`' };
+    if (!args.name) return { success: false, message: '❌ Missing `name`. Usage: /template save name=... body=...' };
+    if (!args.body) return { success: false, message: '❌ Missing `body`. Usage: /template save name=... body=...' };
     await this.store.save(ctx, args.name, { subject: args.subject, body: args.body });
     return { success: true, message: `✅ Template \`${args.name}\` saved.` };
   }

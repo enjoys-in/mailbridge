@@ -20,6 +20,8 @@ export class ConfigStore {
       from: data.from || undefined,
       subject: data.subject || undefined,
       replyTo: data.replyTo || undefined,
+      cc: data.cc || undefined,
+      bcc: data.bcc || undefined,
     };
   }
 

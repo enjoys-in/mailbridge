@@ -6,6 +6,8 @@ export interface SmartSendArgs {
   body?: string;
   from?: string;
   replyTo?: string;
+  cc?: string;
+  bcc?: string;
   template?: string;
 }
 
@@ -19,7 +21,10 @@ export function parseSendInput(args: Record<string, string>): SmartSendArgs {
 
   // Format 1: Key-value — parser already extracted to=, subject=, body=
   if (args.to) {
-    return { to: args.to, subject: args.subject, body: args.body, from: args.from, replyTo: args.replyto };
+    return {
+      to: args.to, subject: args.subject, body: args.body,
+      from: args.from, replyTo: args.replyto, cc: args.cc, bcc: args.bcc,
+    };
   }
 
   // Format 3: Shorthand — t/email s/subject b/body f/from r/replyto
@@ -48,8 +53,14 @@ function parseShorthand(input: string): SmartSendArgs {
   const replyMatch = input.match(/(?:^|\s)r\/([^\s]+)/);
   if (replyMatch) result.replyTo = replyMatch[1];
 
+  const ccMatch = input.match(/(?:^|\s)c\/([^\s]+)/);
+  if (ccMatch) result.cc = ccMatch[1];
+
+  const bccMatch = input.match(/(?:^|\s)bc\/([^\s]+)/);
+  if (bccMatch) result.bcc = bccMatch[1];
+
   // Subject: everything after s/ until the next shorthand key or end
-  const subjectMatch = input.match(/(?:^|\s)s\/(.+?)(?=\s+[tbfr]\/|$)/);
+  const subjectMatch = input.match(/(?:^|\s)s\/(.+?)(?=\s+[tbfrc]\/|\s+bc\/|$)/);
   if (subjectMatch) result.subject = subjectMatch[1].trim();
 
   // Body: everything after b/ to the end (can contain newlines)

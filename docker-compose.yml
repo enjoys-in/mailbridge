@@ -23,7 +23,10 @@ services:
       - .env
     environment:
       - REDIS_URL=redis://redis:6379
+    volumes:
+      - rocksdb_data:/app/data
     restart: unless-stopped
 
 volumes:
   redis_data:
+  rocksdb_data:

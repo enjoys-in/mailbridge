@@ -68,7 +68,7 @@ export class DraftReminderService {
           `• Waiting on: *${stepLabel}*`,
           `• Expires in ~${minsLeft}min`,
           '',
-          'Just reply to continue, or `/cancel` to discard.',
+          'Just reply to continue, or /cancel to discard.',
         ].filter(Boolean).join('\n');
 
         try {

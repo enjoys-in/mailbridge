@@ -14,12 +14,12 @@ export class CommandRouter {
     const parsed = parseCommand(input);
 
     if (!parsed) {
-      return { success: false, message: '❌ Invalid command. Type `/help` or `!help` for usage.' };
+      return { success: false, message: '❌ Invalid command. Type /help or !help for usage.' };
     }
 
     const handler = this.handlers.get(parsed.command);
     if (!handler) {
-      return { success: false, message: `❌ Unknown command: \`${parsed.command}\`. Type \`/help\` or \`!help\`.` };
+      return { success: false, message: `❌ Unknown command: \`${parsed.command}\`. Type /help or !help.` };
     }
 
     parsed.args._raw = parsed.rawBody || '';

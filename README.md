@@ -1,6 +1,6 @@
 # 📨 Unosend
 
-Production-ready multi-platform bot system for sending emails via chat commands. Supports **Telegram**, **Slack**, and **Discord** with a modular adapter architecture, dual email provider support (**Unosend API** + **SMTP/Nodemailer**), queue-based delivery via **BullMQ**, and draft compose with automatic reminders.
+Production-ready multi-platform bot system for sending emails via chat commands. Supports **Telegram**, **Slack**, and **Discord** with a modular adapter architecture, **dynamic per-user email providers** (Unosend, Resend, SendGrid, custom SMTP), queue-based delivery, subscription-gated premium features, and draft compose with automatic reminders.
 
 > **Docs:** See the [docs/](docs/) folder for detailed guides on architecture, extending, and deployment.
 
@@ -12,37 +12,52 @@ Production-ready multi-platform bot system for sending emails via chat commands.
 - **Discord** — `discord.js` adapter with DM support, activity status, `/` and `!` prefix
 
 ### Email Delivery
-- **Dual provider** — Unosend REST API or SMTP (Nodemailer), selected via `EMAIL_PROVIDER` env var
-- **Queue-based sending** — All emails pass through BullMQ with configurable concurrency, rate limiting, and exponential backoff retries
-- **4 send formats** — Key-value, positional (multiline), shorthand (`t/s/b/f/r/`), and template-based
-- **Reusable templates** — Save, list, show, delete per-user templates stored in Redis
+- **Dynamic per-user providers** — Each user chooses and configures their own email provider via `/setup` or `/config`
+- **4 providers built-in** — Unosend REST API, Resend, SendGrid, and custom SMTP (Nodemailer)
+- **Queue-based sending** — All emails pass through BullMQ/SQLite queue with configurable concurrency, rate limiting, and exponential backoff retries
+- **Per-job provider resolution** — Each queued email carries the user's provider config; the worker resolves the correct provider at send time
+- **4 send formats** — Key-value, positional (multiline), shorthand (`t/s/b/f/r/c/bc/`), and template-based
+- **CC/BCC support** — Add CC and BCC recipients inline (`cc=`, `bcc=`), via shorthand (`c/`, `bc/`), or as saved defaults
+- **Display name format** — Use `Name <email>` (RFC 5322) for from, to, cc, and bcc fields
+- **Reusable templates** — Save, list, show, delete per-user templates
+
+### Quick Setup (`/setup`)
+- **INI-style template** — Configure everything in one message: sender, provider, API key, SMTP credentials
+- **Copy-paste friendly** — `/setup` shows a pre-filled template; fill in your values and send
+- **Supports all providers** — Unosend, Resend, SendGrid, or custom SMTP in a single setup message
+
+### Subscription & Plans
+- **Subscription-gated custom SMTP** — Custom SMTP requires an active subscription; API-based providers (Unosend, Resend, SendGrid) are always available
+- **Toggle via env** — `SUBSCRIPTION_ENABLED=false` disables subscription checks (all users get full access)
+- **HTTP API for management** — `POST /api/subscription` to add/remove subscriptions by Telegram username, protected by Bearer token auth
 
 ### Interactive Compose Wizard (`/compose`)
-- **Step-by-step guided flow** — To → Subject → Body → Preview → Confirm/Edit/Cancel
-- **Draft persistence** — Each session gets a unique ID and is stored in Redis with a 15-minute TTL
+- **Step-by-step guided flow** — To → CC/BCC (optional) → Subject → Body → Preview → Confirm/Edit/Cancel
+- **Draft persistence** — Each session gets a unique ID and is stored with a 15-minute TTL
 - **Resumable sessions** — Return to `/compose` and pick up where you left off
 - **Draft reminders** — Background cron (60s interval) sends a proactive DM if a draft is idle for 5+ minutes
 
 ### User Configuration
-- **Per-user, per-platform** — `/config from=... subject=... replyTo=...` stored permanently in Redis
-- **No global default** — Each user must set their own `from` address
+- **Per-user, per-platform** — `/config from=... subject=... replyTo=... cc=... bcc=...` stored permanently
+- **Display name format** — `/config from="Venkat <you@domain.com>"` with RFC 5322 `Name <email>` support
+- **Provider config** — `/config provider=unosend apiKey=xxx` or use `/setup` for full configuration
 - **Show / Reset** — `/config show` and `/config reset`
 
 ### Security & Rate Limiting
 - **Whitelist enforcement** — Optional `WHITELISTED_USERS` env var restricts access
-- **Sliding-window rate limiting** — Per-user via Redis sorted sets, configurable max/window
+- **Sliding-window rate limiting** — Per-user via sorted sets, configurable max/window
 - **Input validation** — Zod schemas for email, config keys, body/subject length limits
 - **Input sanitization** — Control characters stripped from all input
 
 ### Observability
 - **Winston structured logging** — Service-tagged JSON logs with configurable level
 - **Email analytics** — Per-user and global send/fail counters (today + all time) via `/stats`
-- **Startup table** — Boot-time console output showing config, adapters, and email stats
+- **Startup table** — Boot-time console output showing config, adapters, subscription mode, and email stats
 
 ### Architecture Quality
 - **SOLID principles** — Single responsibility, interface segregation, dependency inversion throughout
 - **Constructor DI** — All dependencies injected, no module-level singletons
-- **Strategy pattern** — Email providers, storage backends (planned)
+- **Strategy Pattern** — Email provider selected per-user at runtime via `ProviderFactory` → `IEmailProvider`; storage via `IKeyValueStore`; queue via `IJobQueue`
 - **Registry pattern** — `CommandRouter.register()` for extensible commands
 - **Chain of Responsibility** — Middleware pipeline (auth → rate limit)
 - **Graceful shutdown** — SIGINT/SIGTERM drain all connections, workers, and timers
@@ -78,7 +93,7 @@ Implementations:                   Implementations:
 ### Deployment
 - **Bun runtime** — Fast startup, native TypeScript support
 - **SWC compiler** — Sub-second builds, watch mode for development
-- **Docker Compose** — Redis + app in one `docker compose up`
+- **Docker Compose** — Redis + app in one `docker compose up`, with persistent volumes for Redis and RocksDB
 - **Multi-stage Dockerfile** — Minimal production image with Bun
 
 ## Architecture
@@ -101,9 +116,9 @@ Implementations:                   Implementations:
                   │ Command Router  │
                   └────────┬────────┘
                            │
-         ┌─────────┬───────┼───────┬──────────┬──────────┐
-         │         │       │       │          │          │
-      /start   /help   /config   /send   /template   /stats
+         ┌─────────┬───────┼───────┬──────────┬──────────┬──────────┐
+         │         │       │       │          │          │          │
+      /start   /help   /config   /send   /template   /stats    /setup
                                   │
                          ┌────────▼────────┐
                          │  /compose       │
@@ -112,20 +127,24 @@ Implementations:                   Implementations:
                          └─────────────────┘
                            │
                   ┌────────▼────────┐
-                  │    BullMQ       │
-                  │    Queue        │
+                  │  Job Queue      │
+                  │  (BullMQ/SQLite)│
                   └────────┬────────┘
                            │
                   ┌────────▼────────┐
                   │    Worker       │ ← Retry w/ Exponential Backoff
                   └────────┬────────┘
                            │
-                ┌──────────┴──────────┐
-                │                     │
-       ┌────────▼───────┐   ┌────────▼───────┐
-       │  Unosend API   │   │    SMTP        │
-       │  (REST)        │   │  (Nodemailer)  │
-       └────────────────┘   └────────────────┘
+                  ┌────────▼────────┐
+                  │ ProviderFactory │ ← Resolves per-job
+                  └────────┬────────┘
+                           │
+        ┌──────────┬───────┼───────┬──────────┐
+        │          │       │       │          │
+   ┌────▼────┐ ┌──▼───┐ ┌─▼──┐ ┌──▼───┐ ┌───▼────┐
+   │ Unosend │ │Resend│ │Send│ │Custom│ │ (more) │
+   │  API    │ │ API  │ │Grid│ │ SMTP │ │        │
+   └─────────┘ └──────┘ └────┘ └──────┘ └────────┘
 ```
 
 ## Tech Stack
@@ -135,9 +154,10 @@ Implementations:                   Implementations:
 | Runtime | [Bun](https://bun.sh) |
 | Language | TypeScript (strict) |
 | Compiler | [SWC](https://swc.rs) (watch mode for dev) |
+| Linter | [ESLint](https://eslint.org) (typescript-eslint, flat config) |
 | Cache / State | [Redis](https://redis.io) (ioredis) / [RocksDB](https://github.com/Level/level) |
 | Job Queue | [BullMQ](https://bullmq.io) (Redis) / [SQLite](https://github.com/JoshuaWise/better-sqlite3) |
-| Email (API) | [Unosend](https://unosend.co) REST API |
+| Email (API) | [Unosend](https://unosend.co), [Resend](https://resend.com), [SendGrid](https://sendgrid.com) |
 | Email (SMTP) | [Nodemailer](https://nodemailer.com) |
 | Validation | [Zod](https://zod.dev) |
 | Logging | [Winston](https://github.com/winstonjs/winston) |
@@ -166,9 +186,11 @@ cp .env.example .env
 ```
 
 Edit `.env` — at minimum set:
-- `REDIS_URL`
-- Email provider: `EMAIL_PROVIDER=unosend` + `UNOSEND_API_KEY`, **or** `EMAIL_PROVIDER=smtp` + SMTP credentials
 - One bot: e.g. `TELEGRAM_ENABLED=true` + `TELEGRAM_BOT_TOKEN`
+- Optionally: `UNOSEND_API_KEY` for default fallback provider
+- Optionally: `SUBSCRIPTION_ENABLED=true` + `HTTP_API_SECRET` for subscription management
+
+> Users configure their own email provider via `/setup` or `/config provider=...` in chat.
 
 ### 3. Start Redis
 
@@ -201,6 +223,8 @@ bun start
 docker compose up -d
 ```
 
+The compose file mounts persistent volumes for both Redis (`redis_data`) and RocksDB (`rocksdb_data:/app/data`), so data survives container restarts.
+
 ## Commands
 
 All commands work with both `/` and `!` prefix across every platform.
@@ -209,14 +233,15 @@ On Slack, use `!` prefix since `/` is reserved for Slack's built-in slash comman
 | Command | Description |
 |---------|-------------|
 | `/start` | Welcome message & quick start guide |
+| `/setup` | Quick setup via INI template (provider, sender, credentials) |
 | `/send` | Send an email (4 input formats) |
 | `/compose` | Interactive step-by-step email wizard (resumable) |
-| `/config` | Set/view/reset persistent user defaults |
+| `/config` | Set/view/reset user defaults and provider settings |
 | `/template` | Save, list, show, or delete email templates |
 | `/stats` | View email statistics (yours + global, today + all time) |
 | `/help` | Show all commands and usage |
 
-> **First-time setup:** Set your sender address with `/config from=you@domain.com` before sending.
+> **First-time setup:** Use `/setup` to configure your provider and sender in one step. Or set individually: `/config from=you@domain.com` + `/config provider=unosend apiKey=xxx`.
 
 ### `/send` — Send an email (4 formats)
 
@@ -240,7 +265,18 @@ It can span multiple lines.
 /send t/user@example.com s/Hello World b/Message body here
 ```
 
-Shorthand keys: `t/` = to, `s/` = subject, `b/` = body, `f/` = from, `r/` = replyTo
+Shorthand keys: `t/` = to, `s/` = subject, `b/` = body, `f/` = from, `r/` = replyTo, `c/` = cc, `bc/` = bcc
+
+**With CC/BCC:**
+```
+/send to=user@example.com cc=boss@example.com bcc=archive@example.com subject="Report" body="See attached."
+```
+
+**With display name (RFC 5322):**
+```
+/config from="Venkat <you@domain.com>"
+/send to="John <john@example.com>" subject="Hello" body="Hi John!"
+```
 
 **Using a template:**
 ```
@@ -255,6 +291,8 @@ Zero syntax to remember. The bot asks for each field one at a time:
 You:  /compose
 Bot:  📨 Step 1/3 — Who do you want to send to?
 You:  john@example.com
+Bot:  📨 CC/BCC (optional) — Add cc=/bcc= or . to skip
+You:  cc=boss@example.com
 Bot:  📨 Step 2/3 — Subject? (type . to skip)
 You:  Monthly Report
 Bot:  📨 Step 3/3 — Type your message. Send . when done.
@@ -291,17 +329,56 @@ Bot:  📨 You have a draft in progress!
 
 ### `/config` — Persistent user defaults
 
-User configuration is stored permanently in Redis (per-platform, per-user). It survives restarts.
+User configuration is stored permanently (per-platform, per-user). It survives restarts.
 
 ```
 /config from=me@company.com subject="Default Subject" replyTo=reply@company.com
+/config cc=team@company.com bcc=archive@company.com
+/config from="Venkat <me@company.com>"
 /config show
 /config reset
 ```
 
+**Provider settings** (also editable via `/config`):
+```
+/config provider=unosend apiKey=un_xxxxxxxxxxxx
+/config provider=resend apiKey=re_xxxxxxxxxxxx
+/config provider=sendgrid apiKey=SG.xxxxxxxxxxxx
+/config provider=custom host=smtp.gmail.com port=587 username=user password=pass secure=TLS
+/config provider           # show current provider
+/config providers          # list all available providers
+```
+
+### `/setup` — Quick Setup (INI Template)
+
+Configure everything in one message. Run `/setup` to see the template, fill in your values, and send:
+
+**For API providers (Unosend, Resend, SendGrid):**
+```
+/setup
+From: you@domain.com
+Provider: unosend
+Api-Key: un_xxxxxxxxxxxx
+```
+
+**For custom SMTP (requires subscription):**
+```
+/setup
+From: you@domain.com
+Provider: custom
+Host: smtp.gmail.com
+Port: 587
+Username: you@gmail.com
+Password: your-app-password
+DefaultFrom: you@gmail.com
+Secure: TLS
+```
+
+Supported `Secure` values: `SSL`, `TLS`, `false`
+
 ### `/template` — Reusable templates
 
-Templates are stored permanently in Redis per-user.
+Templates are stored permanently per-user.
 
 ```
 /template save name=welcome subject="Welcome!" body="Hello and welcome to our service."
@@ -352,6 +429,8 @@ src/
 │   ├── slack.ts                # Slack Bolt socket-mode adapter
 │   ├── discord.ts              # Discord.js adapter
 │   └── index.ts                # Barrel exports
+├── http/
+│   └── server.ts               # HTTP API (subscription management)
 ├── middleware/
 │   ├── pipeline.ts             # MiddlewarePipeline (chain of IMiddleware)
 │   ├── auth.guard.ts           # Whitelist-based auth guard
@@ -363,7 +442,8 @@ src/
 │   └── handlers/
 │       ├── start.handler.ts    # /start (welcome)
 │       ├── help.handler.ts     # /help
-│       ├── config.handler.ts   # /config [show|reset|key=value]
+│       ├── setup.handler.ts    # /setup (INI-style quick config)
+│       ├── config.handler.ts   # /config [show|reset|provider|providers|key=value]
 │       ├── send.handler.ts     # /send (4 formats)
 │       ├── compose.handler.ts  # /compose (interactive wizard)
 │       ├── template.handler.ts # /template [save|list|show|delete]
@@ -371,43 +451,94 @@ src/
 ├── services/
 │   ├── email.ts                # Unosend REST provider
 │   ├── smtp.ts                 # SMTP/Nodemailer provider
-│   ├── config-store.ts         # Per-user config (Redis hash)
-│   ├── conversation.ts         # Compose session state (Redis, 15-min TTL)
+│   ├── providers/
+│   │   ├── types.ts            # ProviderType, ProviderConfig, PROVIDER_FIELDS
+│   │   ├── factory.ts          # ProviderFactory (creates IEmailProvider per config)
+│   │   ├── resend.ts           # Resend REST provider
+│   │   ├── sendgrid.ts         # SendGrid REST provider
+│   │   └── index.ts            # Barrel exports
+│   ├── provider-store.ts       # Per-user provider config storage
+│   ├── subscription.ts         # Subscription service (plan gating)
+│   ├── config-store.ts         # Per-user config (hash)
+│   ├── conversation.ts         # Compose session state (15-min TTL)
 │   ├── draft-reminder.ts       # Cron-like draft reminder service
-│   ├── template-store.ts       # User templates (Redis)
-│   ├── rate-limiter.ts         # Sliding window (Redis sorted set)
-│   └── analytics.ts            # Send/fail counters (Redis hash)
+│   ├── template-store.ts       # User templates
+│   ├── rate-limiter.ts         # Sliding window (sorted set)
+│   └── analytics.ts            # Send/fail counters (hash)
 └── queue/
-    ├── email-queue.ts          # BullMQ Queue (producer)
-    └── email-worker.ts         # BullMQ Worker (consumer)
+    ├── email-queue.ts          # Job Queue (producer)
+    └── email-worker.ts         # Job Worker (consumer, per-job provider resolution)
 ```
 
 ## Email Providers
 
-Unosend supports two email providers, selected via `EMAIL_PROVIDER` in `.env`:
+Unosend supports **4 email providers**, all configured per-user via `/setup` or `/config`. No server-level env vars needed for email — each user brings their own credentials.
+
+| Provider | Type | Credentials | Subscription Required |
+|----------|------|-------------|----------------------|
+| `unosend` | REST API | `apiKey` | No |
+| `resend` | REST API | `apiKey` | No |
+| `sendgrid` | REST API | `apiKey` | No |
+| `custom` | SMTP (Nodemailer) | `host`, `port`, `username`, `password` | **Yes** (when enabled) |
 
 ### Unosend (default)
 
-```env
-EMAIL_PROVIDER=unosend
-UNOSEND_API_KEY=un_xxxxxxxxxxxx
-UNOSEND_API_URL=https://api.unosend.co   # optional, default shown
+```
+/config provider=unosend apiKey=un_xxxxxxxxxxxx
 ```
 
-Uses the [Unosend REST API](https://docs.unosend.co/api-reference/emails/send-email) with Bearer token auth.
+Uses the [Unosend REST API](https://docs.unosend.co/api-reference/emails/send-email) with Bearer token auth. If no user-level config is set, falls back to the app-level `UNOSEND_API_KEY` env var.
 
-### SMTP (Nodemailer)
+### Resend
 
-```env
-EMAIL_PROVIDER=smtp
-SMTP_HOST=smtp.gmail.com
-SMTP_PORT=587
-SMTP_SECURE=false
-SMTP_USER=you@gmail.com
-SMTP_PASS=your-app-password
+```
+/config provider=resend apiKey=re_xxxxxxxxxxxx
 ```
 
-Uses [Nodemailer](https://nodemailer.com) for direct SMTP delivery. Works with any SMTP server (Gmail, AWS SES, Mailgun, self-hosted, etc.).
+Uses the [Resend REST API](https://resend.com/docs/api-reference/emails/send-email).
+
+### SendGrid
+
+```
+/config provider=sendgrid apiKey=SG.xxxxxxxxxxxx
+```
+
+Uses the [SendGrid v3 Mail Send API](https://docs.sendgrid.com/api-reference/mail-send/mail-send).
+
+### Custom SMTP (Nodemailer)
+
+```
+/setup
+From: you@domain.com
+Provider: custom
+Host: smtp.gmail.com
+Port: 587
+Username: you@gmail.com
+Password: your-app-password
+Secure: TLS
+```
+
+Uses [Nodemailer](https://nodemailer.com) for direct SMTP delivery. Works with any SMTP server (Gmail, AWS SES, Mailgun, self-hosted, etc.). **Requires an active subscription** when `SUBSCRIPTION_ENABLED=true`.
+
+### Subscription Management
+
+When `SUBSCRIPTION_ENABLED=true`, custom SMTP is gated behind a subscription check. Manage subscriptions via the HTTP API:
+
+```bash
+# Add subscription
+curl -X POST http://localhost:3100/api/subscription \
+  -H "Authorization: Bearer YOUR_API_SECRET" \
+  -H "Content-Type: application/json" \
+  -d '{"action":"add","username":"@telegram_user","plan":"pro"}'
+
+# Remove subscription
+curl -X POST http://localhost:3100/api/subscription \
+  -H "Authorization: Bearer YOUR_API_SECRET" \
+  -H "Content-Type: application/json" \
+  -d '{"action":"remove","username":"@telegram_user"}'
+```
+
+When `SUBSCRIPTION_ENABLED=false` (default), all users have unrestricted access to all providers including custom SMTP.
 
 ## Configuration Reference
 
@@ -425,18 +556,16 @@ Uses [Nodemailer](https://nodemailer.com) for direct SMTP delivery. Works with a
 
 \* Auto-selects `rocksdb`/`sqlite` when `REDIS_URL` is empty.
 
-### Email
+### Email & Subscriptions
 
 | Variable | Required | Default | Description |
 |----------|----------|---------|-------------|
-| `EMAIL_PROVIDER` | No | `unosend` | `unosend` or `smtp` |
-| `UNOSEND_API_KEY` | If unosend | — | Unosend API key |
+| `UNOSEND_API_KEY` | No | *(empty)* | Default/fallback Unosend API key |
 | `UNOSEND_API_URL` | No | `https://api.unosend.co` | Unosend API base URL |
-| `SMTP_HOST` | If smtp | — | SMTP server hostname |
-| `SMTP_PORT` | No | `587` | SMTP port |
-| `SMTP_SECURE` | No | `false` | Use TLS (`true` for port 465) |
-| `SMTP_USER` | If smtp | — | SMTP auth username |
-| `SMTP_PASS` | If smtp | — | SMTP auth password |
+| `SUBSCRIPTION_ENABLED` | No | `false` | Gate custom SMTP behind subscriptions |
+| `HTTP_API_ENABLED` | No | `false` | Enable HTTP API for subscription management |
+| `HTTP_API_PORT` | No | `3100` | HTTP API port |
+| `HTTP_API_SECRET` | If API enabled | — | Bearer token for HTTP API auth |
 
 ### Bot Platforms
 
@@ -484,13 +613,16 @@ On boot, Unosend prints a table with the current configuration and email stats:
 
 ```
 ┌──────────────────────────────────────────────────┐
-│  📨 Unosend Started                              │
+│  📨 Unosend MailBridge Started                   │
 ├──────────────────────────────────────────────────┤
 │  Environment              development            │
-│  Email Provider           UNOSEND                │
-│  Redis                    redis://localhost:6379  │
+│  Email Provider           Dynamic (per-user)     │
+│  Subscription Mode        DISABLED (all access)  │
+│  Storage Backend          ROCKSDB                │
+│  Queue Backend            SQLITE                 │
 │  Queue Concurrency        5                      │
 │  Rate Limit               10 req / 60s           │
+│  HTTP API                 port 3100              │
 │  Adapters                 telegram               │
 ├──────────────────────────────────────────────────┤
 │  Email Stats                                     │
@@ -504,11 +636,13 @@ On boot, Unosend prints a table with the current configuration and email stats:
 
 ## Data Persistence
 
-All user data is stored permanently in Redis:
+All user data is stored in the key-value store (Redis or RocksDB):
 
-| Data | Redis Key Pattern | Storage |
-|------|------------------|---------|
-| User config | `unosend:config:{platform}:{userId}` | Hash (from, subject, replyTo) |
+| Data | Key Pattern | Storage |
+|------|-------------|---------|
+| User config | `unosend:config:{platform}:{userId}` | Hash (from, subject, replyTo, cc, bcc) |
+| Provider config | `unosend:provider:{platform}:{userId}` | JSON string (provider, apiKey, SMTP, etc.) |
+| Subscriptions | `unosend:sub:{platform}:{userId}` | JSON string (plan, activatedAt) |
 | Templates | `unosend:templates:{platform}:{userId}:{name}` | JSON string |
 | Analytics | `unosend:analytics:global` / `...:user:{platform}:{userId}` | Hash counters |
 | Rate limits | `unosend:ratelimit:{platform}:{userId}` | Sorted set (sliding window) |
@@ -527,14 +661,17 @@ Config and templates have **no TTL** — they persist across restarts. Rate limi
 ## Security
 
 - **Whitelist enforcement** — Only configured user IDs can interact
-- **Rate limiting** — Sliding window per-user via Redis sorted sets
+- **Rate limiting** — Sliding window per-user via sorted sets
+- **Subscription gating** — Custom SMTP requires active subscription (when enabled)
+- **HTTP API auth** — Subscription endpoint protected by Bearer token
 - **Input validation** — All inputs validated with Zod
 - **Input sanitization** — Control characters stripped
-- **Secret isolation** — All credentials via environment variables only
+- **Secret isolation** — All credentials via environment variables; user provider credentials stored encrypted-at-rest in KV store
 
 ## Reliability
 
-- **Queue-based delivery** — All emails pass through BullMQ
+- **Queue-based delivery** — All emails pass through BullMQ or SQLite queue
+- **Per-job provider resolution** — Each job carries provider config; worker resolves at send time
 - **Exponential backoff** — Failed jobs retry with increasing delays
 - **Concurrency control** — Worker limited to configurable concurrent jobs
 - **Throughput limiting** — Configurable rate limit on the worker
