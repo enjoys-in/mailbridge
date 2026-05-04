@@ -1,0 +1,85 @@
+export type Platform = 'telegram' | 'slack' | 'discord';
+
+export interface UserContext {
+  userId: string;
+  platform: Platform;
+  username?: string;
+}
+
+export interface UserConfig {
+  from?: string;
+  subject?: string;
+  replyTo?: string;
+}
+
+export interface SendEmailParams {
+  to: string;
+  subject: string;
+  body: string;
+  from?: string;
+  replyTo?: string;
+}
+
+export interface EmailJob {
+  id: string;
+  user: UserContext;
+  params: SendEmailParams;
+  attempts: number;
+  createdAt: number;
+}
+
+export interface Template {
+  name: string;
+  subject?: string;
+  body: string;
+  createdBy: string;
+  createdAt: number;
+}
+
+export interface ComposeSession {
+  id: string;
+  step: 'to' | 'subject' | 'body' | 'confirm';
+  to?: string;
+  subject?: string;
+  bodyLines: string[];
+  createdAt: number;
+  lastActiveAt: number;
+  reminded: boolean;
+}
+
+export interface ParsedCommand {
+  command: string;
+  args: Record<string, string>;
+  rawBody?: string;
+}
+
+export interface CommandResult {
+  success: boolean;
+  message: string;
+}
+
+export interface RateLimitResult {
+  allowed: boolean;
+  remaining: number;
+  resetInSeconds: number;
+}
+
+export interface AnalyticsSnapshot {
+  totalSent: number;
+  totalFailed: number;
+  sentToday: number;
+  failedToday: number;
+}
+
+export interface ICommandHandler {
+  readonly command: string;
+  handle(ctx: UserContext, args: Record<string, string>): Promise<CommandResult>;
+}
+
+export interface IMiddleware {
+  execute(ctx: UserContext): Promise<CommandResult | null>;
+}
+
+export interface IEmailProvider {
+  send(params: SendEmailParams): Promise<{ success: boolean; messageId?: string; error?: string }>;
+}

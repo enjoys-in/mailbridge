@@ -1,0 +1,43 @@
+{
+  "name": "unosend",
+  "version": "1.0.0",
+  "description": "Production-ready multi-platform bot system for sending emails via chat commands",
+  "main": "dist/index.js",
+  "scripts": {
+    "build": "swc src -d dist --strip-leading-paths",
+    "start": "bun dist/index.js",
+    "dev": "bun run build && bun --watch dist/index.js",
+    "dev:swc": "swc src -d dist --strip-leading-paths -w --source-maps",
+    "dev:run": "bun --watch dist/index.js",
+    "typecheck": "tsc --noEmit",
+    "lint": "eslint src/",
+    "lint:fix": "eslint src/ --fix"
+  },
+  "dependencies": {
+    "@discordjs/rest": "^2.4.0",
+    "@slack/bolt": "^4.1.0",
+    "better-sqlite3": "^12.9.0",
+    "bullmq": "^5.21.0",
+    "discord.js": "^14.16.0",
+    "dotenv": "^16.4.5",
+    "ioredis": "^5.4.1",
+    "level": "^10.0.0",
+    "node-telegram-bot-api": "^0.66.0",
+    "nodemailer": "^8.0.7",
+    "winston": "^3.14.0",
+    "zod": "^3.23.0"
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "@swc/cli": "^0.5.2",
+    "@swc/core": "^1.10.0",
+    "@types/better-sqlite3": "^7.6.13",
+    "@types/eslint__js": "^9.14.0",
+    "@types/node": "^22.0.0",
+    "@types/node-telegram-bot-api": "^0.64.0",
+    "@types/nodemailer": "^8.0.0",
+    "eslint": "^10.3.0",
+    "typescript": "^5.6.0",
+    "typescript-eslint": "^8.59.1"
+  }
+}
