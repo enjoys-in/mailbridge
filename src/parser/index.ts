@@ -9,6 +9,7 @@ export interface SmartSendArgs {
   cc?: string;
   bcc?: string;
   template?: string;
+  provider?: string;
 }
 
 export function parseSendInput(args: Record<string, string>): SmartSendArgs {
@@ -24,6 +25,7 @@ export function parseSendInput(args: Record<string, string>): SmartSendArgs {
     return {
       to: args.to, subject: args.subject, body: args.body,
       from: args.from, replyTo: args.replyto, cc: args.cc, bcc: args.bcc,
+      provider: args.provider,
     };
   }
 

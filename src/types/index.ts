@@ -52,6 +52,7 @@ export interface ComposeSession {
   bcc?: string;
   subject?: string;
   bodyLines: string[];
+  providerName?: string;
   createdAt: number;
   lastActiveAt: number;
   reminded: boolean;

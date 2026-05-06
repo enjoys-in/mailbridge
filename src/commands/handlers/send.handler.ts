@@ -31,8 +31,20 @@ export class SendHandler implements ICommandHandler {
       return { success: false, message: this.usageMessage() };
     }
 
+    // Resolve provider config — by name or default
+    let provCfg = parsed.provider
+      ? await this.providerStore.getByName(ctx.platform, ctx.userId, parsed.provider)
+      : await this.providerStore.get(ctx.platform, ctx.userId);
+
+    if (parsed.provider && !provCfg) {
+      const names = await this.providerStore.listNames(ctx.platform, ctx.userId);
+      return {
+        success: false,
+        message: `❌ Provider config \`${parsed.provider}\` not found.\n${names.length > 0 ? `Available: ${names.map((n) => `\`${n}\``).join(', ')}` : 'No providers configured. Use `/setup` first.'}`,
+      };
+    }
+
     const userCfg = await this.configStore.get(ctx);
-    const provCfg = await this.providerStore.get(ctx.platform, ctx.userId);
     const from = parsed.from || userCfg.from || provCfg?.defaultFrom;
     const subject = parsed.subject || userCfg.subject || '(No Subject)';
     const replyTo = parsed.replyTo || userCfg.replyTo;
@@ -66,6 +78,14 @@ export class SendHandler implements ICommandHandler {
     if (cc) parts.push(`• CC: \`${cc}\``);
     if (bcc) parts.push(`• BCC: \`${bcc}\``);
     parts.push(`• Subject: \`${subject}\``);
+
+    // Show provider info when user has multiple configs
+    const providerCount = await this.providerStore.count(ctx.platform, ctx.userId);
+    const providerLabel = parsed.provider || await this.providerStore.getDefaultName(ctx.platform, ctx.userId) || provCfg?.provider || 'unosend';
+    if (providerCount > 1) {
+      parts.push(`• Provider: \`${providerLabel}\`${!parsed.provider ? ' _(default)_' : ''}`);
+    }
+
     parts.push(`• Job: \`${jobId.slice(0, 8)}...\``);
 
     return { success: true, message: parts.join('\n') };

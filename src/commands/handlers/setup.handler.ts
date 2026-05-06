@@ -86,13 +86,14 @@ export class SetupHandler implements ICommandHandler {
             if (parsed.secure) provCfg.secure = this.parseSecure(parsed.secure);
             if (parsed.defaultfrom) provCfg.defaultFrom = parsed.defaultfrom;
 
+            const configName = parsed.name || undefined;
             const errors = validateProviderConfig(provCfg);
-            await this.providerStore.set(ctx.platform, ctx.userId, provCfg);
+            const savedName = await this.providerStore.set(ctx.platform, ctx.userId, provCfg, configName);
 
             if (errors.length > 0) {
-                results.push(`⚠️ Provider \`${provCfg.provider}\` saved (incomplete: ${errors.join(', ')})`);
+                results.push(`⚠️ Provider \`${provCfg.provider}\` saved as \`${savedName}\` (incomplete: ${errors.join(', ')})`);
             } else {
-                results.push(`✅ Provider \`${provCfg.provider}\` configured`);
+                results.push(`✅ Provider \`${provCfg.provider}\` configured as \`${savedName}\``);
             }
         }
 
@@ -113,6 +114,7 @@ export class SetupHandler implements ICommandHandler {
                 'From: Venkat <you@domain.com>',
                 'Provider: unosend/resend',
                 'Api-Key: your-api-key',
+                'Name: work',
                 'CC: boss@domain.com',
                 'BCC: archive@domain.com',
                 '```',
@@ -122,6 +124,7 @@ export class SetupHandler implements ICommandHandler {
                 `${sub}setup`,
                 'From: you@domain.com',
                 'Provider: custom',
+                'Name: office-smtp',
                 'Host: smtp.example.com',
                 'Port: 587',
                 'Username: your-username',
@@ -132,6 +135,8 @@ export class SetupHandler implements ICommandHandler {
                 '',
                 `*Providers:* ${ALL_PROVIDERS.map((p) => `\`${p}\``).join(', ')}`,
                 '_Custom SMTP requires subscription._',
+                '',
+                '_Add `Name:` to save multiple configs. Use `/config default=name` to switch, `/send provider=name` to pick per-email._',
             ].join('\n'),
         };
     }

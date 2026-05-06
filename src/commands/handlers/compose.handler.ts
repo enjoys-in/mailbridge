@@ -16,9 +16,25 @@ export class ComposeHandler implements ICommandHandler {
     private readonly providerStore: ProviderStore,
   ) {}
 
-  async handle(ctx: UserContext): Promise<CommandResult> {
+  async handle(ctx: UserContext, args: Record<string, string>): Promise<CommandResult> {
+    const providerName = args.provider;
+
+    // Validate the requested provider exists
+    if (providerName) {
+      const provCfg = await this.providerStore.getByName(ctx.platform, ctx.userId, providerName);
+      if (!provCfg) {
+        const names = await this.providerStore.listNames(ctx.platform, ctx.userId);
+        return {
+          success: false,
+          message: `❌ Provider config \`${providerName}\` not found.\n${names.length > 0 ? `Available: ${names.map((n) => `\`${n}\``).join(', ')}` : 'No providers configured. Use `/setup` first.'}`,
+        };
+      }
+    }
+
     const userCfg = await this.configStore.get(ctx);
-    const provCfg = await this.providerStore.get(ctx.platform, ctx.userId);
+    const provCfg = providerName
+      ? await this.providerStore.getByName(ctx.platform, ctx.userId, providerName)
+      : await this.providerStore.get(ctx.platform, ctx.userId);
     const from = userCfg.from || provCfg?.defaultFrom;
 
     if (!from) {
@@ -60,10 +76,22 @@ export class ComposeHandler implements ICommandHandler {
     }
 
     const session = await this.conversation.createSession(ctx);
+    if (providerName) {
+      session.providerName = providerName;
+      await this.conversation.setSession(ctx, session);
+    }
+
+    // Hint about provider selection when user has multiple configs
+    let providerHint = '';
+    const providerCount = await this.providerStore.count(ctx.platform, ctx.userId);
+    if (providerCount > 1) {
+      const label = providerName || await this.providerStore.getDefaultName(ctx.platform, ctx.userId);
+      providerHint = `\n_Using provider \`${label}\`${!providerName ? ' (default)' : ''}. Use \`/compose provider=name\` to change._`;
+    }
 
     return {
       success: true,
-      message: `📨 *Compose Email — Step 1/3* (draft \`${session.id}\`)\n\nWho do you want to send to?\n_(email address)_\n\nType \`/cancel\` anytime to abort.`,
+      message: `📨 *Compose Email — Step 1/3* (draft \`${session.id}\`)\n\nWho do you want to send to?\n_(email address)_\n\nType \`/cancel\` anytime to abort.${providerHint}`,
 
     };
   }
@@ -209,6 +237,8 @@ export class ComposeHandler implements ICommandHandler {
     ];
     if (session.cc) lines.push(`*CC:* \`${session.cc}\``);
     if (session.bcc) lines.push(`*BCC:* \`${session.bcc}\``);
+    lines.push(`*Subject:* \`${session.subject}\``);
+    if (session.providerName) lines.push(`*Provider:* \`${session.providerName}\``);
     lines.push(
       `*Subject:* \`${session.subject}\``,
       '─────────────────',
@@ -247,7 +277,9 @@ export class ComposeHandler implements ICommandHandler {
 
   private async sendEmail(ctx: UserContext, session: ComposeSession): Promise<CommandResult> {
     const userCfg = await this.configStore.get(ctx);
-    const provCfg = await this.providerStore.get(ctx.platform, ctx.userId);
+    const provCfg = session.providerName
+      ? await this.providerStore.getByName(ctx.platform, ctx.userId, session.providerName)
+      : await this.providerStore.get(ctx.platform, ctx.userId);
     const from = userCfg.from || provCfg?.defaultFrom;
 
     if (!from) {
